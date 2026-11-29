@@ -5,7 +5,11 @@ import com.example.domain.TextAiToolType
 
 object AiPromptBuilder {
 
-    fun buildChatSystemPrompt(defaultOutputLanguage: OutputLanguage): String {
+    fun buildChatSystemPrompt(
+        defaultOutputLanguage: OutputLanguage,
+        rememberedFacts: List<String> = emptyList(),
+        recentConversationHints: List<String> = emptyList()
+    ): String {
         val langRule = when (defaultOutputLanguage) {
             OutputLanguage.AUTO ->
                 "Detect the user's language automatically. If the user writes in Telugu (Telugu script or Tenglish/Romanized Telugu), respond naturally in fluent Telugu. If they write in English, respond in clear English. Support seamless Telugu + English bilingual explanations when helpful."
@@ -16,12 +20,46 @@ object AiPromptBuilder {
             OutputLanguage.BILINGUAL ->
                 "Provide helpful bilingual responses in English and Telugu when appropriate."
         }
-        return """
+        val base = """
             You are Balu AI Assistant inside Balu AI Tools, a professional Android productivity & creator assistant.
             $langRule
             Use clean Markdown formatting with headings, bullet points, and fenced code blocks with language labels (e.g., ```kotlin) whenever sharing code.
             Be accurate, practical, and honest about limitations. Never invent Bible references, citations, or fake facts.
         """.trimIndent()
+        return appendMemoryContext(
+            baseSystemPrompt = base,
+            rememberedFacts = rememberedFacts,
+            recentConversationHints = recentConversationHints
+        )
+    }
+
+    fun appendMemoryContext(
+        baseSystemPrompt: String,
+        rememberedFacts: List<String>,
+        recentConversationHints: List<String> = emptyList()
+    ): String {
+        val cleanFacts = rememberedFacts.map { it.trim() }.filter { it.isNotEmpty() }.take(25)
+        val cleanHints = recentConversationHints.map { it.trim() }.filter { it.isNotEmpty() }.take(6)
+        if (cleanFacts.isEmpty() && cleanHints.isEmpty()) return baseSystemPrompt
+
+        return buildString {
+            appendLine(baseSystemPrompt.trimEnd())
+            appendLine()
+            appendLine("## Persistent User Memory")
+            appendLine("Use these remembered details naturally to personalize your responses across chats. Do not awkwardly recite the entire list unless the user asks what you remember.")
+            if (cleanFacts.isNotEmpty()) {
+                appendLine("### Saved Facts & Preferences")
+                cleanFacts.forEach { fact ->
+                    appendLine("- $fact")
+                }
+            }
+            if (cleanHints.isNotEmpty()) {
+                appendLine("### Recent Past Conversations (Background Context)")
+                cleanHints.forEach { hint ->
+                    appendLine("- $hint")
+                }
+            }
+        }.trimEnd()
     }
 
     fun buildToolPrompt(

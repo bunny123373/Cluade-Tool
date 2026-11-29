@@ -94,18 +94,14 @@ data class GeneratedImageEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "local_models")
-data class LocalModelEntity(
-    @PrimaryKey val id: String,
-    val displayName: String,
-    val repoId: String = "",
-    val fileName: String,
-    val localFilePath: String,
-    val sizeBytes: Long = 0L,
-    val quantizationLabel: String = "LiteRT-LM",
-    val sourceUrl: String = "",
-    val installedAt: Long = System.currentTimeMillis(),
-    val lastUsedAt: Long = 0L
+@Entity(tableName = "ai_memories")
+data class AiMemoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val content: String,
+    val category: String = "General",
+    val isPinned: Boolean = false,
+    val isActive: Boolean = true,
+    val sourceConversationId: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )
-
-

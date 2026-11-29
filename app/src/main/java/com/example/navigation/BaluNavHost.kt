@@ -73,7 +73,7 @@ import com.example.features.chat.AiChatViewModel
 import com.example.features.gallery.AiImageGalleryScreen
 import com.example.features.history.HistoryScreen
 import com.example.features.home.HomeScreen
-import com.example.features.localai.LocalModelsScreen
+import com.example.features.memory.AiMemorySheet
 import com.example.features.offline.audio.OfflineAudioToolsScreen
 import com.example.features.offline.console.LocalCommandConsoleScreen
 import com.example.features.offline.image.OfflineImageToolsScreen
@@ -115,7 +115,6 @@ object AppRoutes {
     const val OFFLINE_THUMBNAIL = "offline_thumbnail"
     const val LOCAL_BACKUP = "local_backup"
     const val LOCAL_VAULT = "local_vault/{tab}"
-    const val LOCAL_MODELS = "local_models"
 }
 
 @Composable
@@ -136,7 +135,7 @@ fun BaluAiToolsRoot(
                 aiService = container.aiService,
                 imageService = container.imageGenerationService,
                 generatedImageRepository = container.generatedImageRepository,
-                localModelManager = container.localModelManager
+                aiMemoryRepository = container.aiMemoryRepository
             )
         }
     )
@@ -150,7 +149,8 @@ fun BaluAiToolsRoot(
     val pinnedToolEntities by container.pinnedToolsRepository.pinnedTools.collectAsStateWithLifecycle(
         initialValue = emptyList()
     )
-    val installedLocalModels by container.localModelManager.installedModels.collectAsStateWithLifecycle()
+    val aiMemories by chatViewModel.memories.collectAsStateWithLifecycle()
+    val activeMemoryCount = remember(aiMemories) { aiMemories.count { it.isActive } }
     val chatConversations by chatViewModel.conversations.collectAsStateWithLifecycle()
     val chatUiState by chatViewModel.uiState.collectAsStateWithLifecycle()
     val pinnedToolIds = remember(pinnedToolEntities) {
@@ -158,6 +158,7 @@ fun BaluAiToolsRoot(
     }
 
     var showWhatsNewSheet by remember { mutableStateOf(false) }
+    var showAiMemorySheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val persistedSettings = container.settingsRepository.settings.first()
@@ -325,7 +326,7 @@ fun BaluAiToolsRoot(
                 navItems = sidebarNavItems,
                 recentConversations = chatConversations,
                 activeConversationId = chatUiState.activeConversationId,
-                localModelCount = installedLocalModels.size,
+                memoryCount = activeMemoryCount,
                 darkTheme = settings.darkTheme,
                 uiLanguage = settings.uiLanguage,
                 showCloseButton = !usePermanentSidebar,
@@ -340,12 +341,8 @@ fun BaluAiToolsRoot(
                     navigateToTab(route)
                     closeSidebarIfModal()
                 },
-                onOpenLocalModels = {
-                    if (currentRoute != AppRoutes.LOCAL_MODELS) {
-                        navController.navigate(AppRoutes.LOCAL_MODELS) {
-                            launchSingleTop = true
-                        }
-                    }
+                onOpenMemory = {
+                    showAiMemorySheet = true
                     closeSidebarIfModal()
                 },
                 onSelectConversation = { convId ->
@@ -463,8 +460,8 @@ fun BaluAiToolsRoot(
                             onOpenGallery = { navController.navigate(AppRoutes.AI_IMAGE_GALLERY) },
                             onOpenThumbnailStudio = { navController.navigate(AppRoutes.OFFLINE_THUMBNAIL) },
                             onOpenBackup = { navController.navigate(AppRoutes.LOCAL_BACKUP) },
-                            localModelCount = installedLocalModels.size,
-                            onOpenLocalModels = { navController.navigate(AppRoutes.LOCAL_MODELS) },
+                            memoryCount = activeMemoryCount,
+                            onOpenMemory = { showAiMemorySheet = true },
                             onOpenWhatsNew = { showWhatsNewSheet = true },
                             onToggleLanguage = ::toggleLanguage,
                             onOpenSidebar = openSidebarAction
@@ -490,8 +487,8 @@ fun BaluAiToolsRoot(
                             vaultRepository = container.vaultRepository,
                             generatedImageRepository = container.generatedImageRepository,
                             backupEngine = container.localBackupEngine,
-                            localModelManager = container.localModelManager,
                             settingsRepository = container.settingsRepository,
+                            onOpenMemory = { showAiMemorySheet = true },
                             onOpenWhatsNew = { showWhatsNewSheet = true },
                             onSaveToNotes = ::saveQuickPrivateNote
                         )
@@ -517,7 +514,8 @@ fun BaluAiToolsRoot(
                             chatRepository = container.chatRepository,
                             historyRepository = container.historyRepository,
                             onOpenBackup = { navController.navigate(AppRoutes.LOCAL_BACKUP) },
-                            onOpenLocalModels = { navController.navigate(AppRoutes.LOCAL_MODELS) },
+                            memoryCount = activeMemoryCount,
+                            onOpenMemory = { showAiMemorySheet = true },
                             onOpenWhatsNew = { showWhatsNewSheet = true },
                             onOpenSidebar = openSidebarAction
                         )
@@ -714,15 +712,6 @@ fun BaluAiToolsRoot(
                             onOpenBackup = { navController.navigate(AppRoutes.LOCAL_BACKUP) }
                         )
                     }
-                    composable(AppRoutes.LOCAL_MODELS) {
-                        LocalModelsScreen(
-                            localModelManager = container.localModelManager,
-                            settingsRepository = container.settingsRepository,
-                            settings = settings,
-                            onNavigateBack = { navController.popBackStack() },
-                            onOpenChat = { navigateToTab(AppRoutes.TAB_CHAT) }
-                        )
-                    }
                 }
             }
         }
@@ -745,12 +734,28 @@ fun BaluAiToolsRoot(
         }
     }
 
+    if (showAiMemorySheet) {
+        AiMemorySheet(
+            memories = aiMemories,
+            memoryEnabled = settings.aiMemoryEnabled,
+            onToggleMemoryEnabled = { enabled ->
+                scope.launch { container.settingsRepository.setAiMemoryEnabled(enabled) }
+            },
+            onAddMemory = { content, category -> chatViewModel.addMemory(content, category) },
+            onTogglePinned = { id, pinned -> chatViewModel.toggleMemoryPinned(id, pinned) },
+            onToggleActive = { id, active -> chatViewModel.toggleMemoryActive(id, active) },
+            onDeleteMemory = { id -> chatViewModel.deleteMemory(id) },
+            onClearAll = { chatViewModel.clearAllMemories() },
+            onDismiss = { showAiMemorySheet = false }
+        )
+    }
+
     if (showWhatsNewSheet) {
         WhatsNewSheet(
-            onTryLocalModels = {
+            onOpenMemory = {
                 showWhatsNewSheet = false
                 scope.launch { container.settingsRepository.setLastSeenVersionCode(BuildConfig.VERSION_CODE) }
-                navController.navigate(AppRoutes.LOCAL_MODELS)
+                showAiMemorySheet = true
             },
             onDismiss = {
                 showWhatsNewSheet = false

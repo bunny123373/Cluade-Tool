@@ -12,9 +12,7 @@ import com.example.BuildConfig
 import com.example.domain.AiProviderConfig
 import com.example.domain.AppSettings
 import com.example.domain.BgRemovalProviderConfig
-import com.example.domain.ChatEngineMode
 import com.example.domain.ImageProviderConfig
-import com.example.domain.LocalBackendPreference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -51,9 +49,12 @@ class SettingsDataStore(
             .orEmpty()
         val resolvedXkiroBaseUrl = prefs[KEY_XKIRO_BASE_URL]?.ifBlank { null } ?: DEFAULT_XKIRO_BASE_URL
         val resolvedXkiroApiKey = storedXkiroKey.ifBlank { envFallbackKey }
+        val xkiroUsingBuildSecret = storedXkiroKey.isBlank() && envFallbackKey.isNotBlank()
 
         val storedImageKey = secretStore.getSecret(AndroidKeystoreSecretStore.KEY_IMAGE_API)
         val resolvedImageBaseUrl = prefs[KEY_IMAGE_BASE_URL]?.ifBlank { null } ?: resolvedXkiroBaseUrl
+        val resolvedImageApiKey = storedImageKey.ifBlank { resolvedXkiroApiKey }
+        val imageUsingBuildSecret = storedImageKey.isBlank() && xkiroUsingBuildSecret
         val rawStoredImageModel = prefs[KEY_IMAGE_MODEL_ID]?.trim().orEmpty()
         val resolvedImageModel = when {
             rawStoredImageModel.isEmpty() -> DEFAULT_IMAGE_MODEL_ID
@@ -63,36 +64,25 @@ class SettingsDataStore(
             else -> rawStoredImageModel
         }
 
-        val engineMode = ChatEngineMode.entries.firstOrNull {
-            it.name == prefs[KEY_CHAT_ENGINE_MODE]
-        } ?: ChatEngineMode.CLOUD_XKIRO
-
-        val backendPref = LocalBackendPreference.entries.firstOrNull {
-            it.name == prefs[KEY_LOCAL_BACKEND_PREF]
-        } ?: LocalBackendPreference.AUTO_GPU
-
-        val hfTokenPresent = secretStore.getSecret(AndroidKeystoreSecretStore.KEY_HF_TOKEN).isNotBlank()
-
         AppSettings(
             darkTheme = prefs[KEY_DARK_THEME] ?: false,
             uiLanguage = uiLang,
             defaultOutputLanguage = outputLang,
             privacyScreenShield = prefs[KEY_PRIVACY_SCREEN_SHIELD] ?: false,
             privateModeNoHistory = prefs[KEY_PRIVATE_MODE_NO_HISTORY] ?: false,
-            chatEngineMode = engineMode,
-            activeLocalModelId = prefs[KEY_ACTIVE_LOCAL_MODEL_ID].orEmpty(),
-            localBackendPreference = backendPref,
+            aiMemoryEnabled = prefs[KEY_AI_MEMORY_ENABLED] ?: true,
             lastSeenVersionCode = prefs[KEY_LAST_SEEN_VERSION_CODE] ?: 0,
-            hasHuggingFaceToken = hfTokenPresent,
             aiConfig = AiProviderConfig(
                 baseUrl = resolvedXkiroBaseUrl,
                 apiKey = resolvedXkiroApiKey,
-                modelId = prefs[KEY_XKIRO_MODEL_ID] ?: ""
+                modelId = prefs[KEY_XKIRO_MODEL_ID] ?: "",
+                usingBuildSecretKey = xkiroUsingBuildSecret
             ),
             imageConfig = ImageProviderConfig(
                 baseUrl = resolvedImageBaseUrl,
-                apiKey = storedImageKey.ifBlank { resolvedXkiroApiKey },
-                modelId = resolvedImageModel
+                apiKey = resolvedImageApiKey,
+                modelId = resolvedImageModel,
+                usingBuildSecretKey = imageUsingBuildSecret
             ),
             bgRemovalConfig = BgRemovalProviderConfig(
                 endpointUrl = prefs[KEY_BG_ENDPOINT_URL] ?: "",
@@ -132,6 +122,10 @@ class SettingsDataStore(
 
     suspend fun setPrivateModeNoHistory(enabled: Boolean) {
         dataStore.edit { it[KEY_PRIVATE_MODE_NO_HISTORY] = enabled }
+    }
+
+    suspend fun setAiMemoryEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_AI_MEMORY_ENABLED] = enabled }
     }
 
     suspend fun saveAiConfig(
@@ -212,39 +206,14 @@ class SettingsDataStore(
         secretVersion.value = System.nanoTime()
     }
 
-    suspend fun setChatEngineMode(mode: ChatEngineMode) {
-        dataStore.edit { it[KEY_CHAT_ENGINE_MODE] = mode.name }
-    }
-
-    suspend fun setActiveLocalModelId(modelId: String) {
-        dataStore.edit { it[KEY_ACTIVE_LOCAL_MODEL_ID] = modelId.trim() }
-    }
-
-    suspend fun setLocalBackendPreference(pref: LocalBackendPreference) {
-        dataStore.edit { it[KEY_LOCAL_BACKEND_PREF] = pref.name }
-    }
-
     suspend fun setLastSeenVersionCode(versionCode: Int) {
         dataStore.edit { it[KEY_LAST_SEEN_VERSION_CODE] = versionCode }
-    }
-
-    fun getHuggingFaceToken(): String = secretStore.getSecret(AndroidKeystoreSecretStore.KEY_HF_TOKEN)
-
-    fun saveHuggingFaceToken(token: String) {
-        secretStore.putSecret(AndroidKeystoreSecretStore.KEY_HF_TOKEN, token)
-        secretVersion.value = System.nanoTime()
-    }
-
-    fun clearHuggingFaceToken() {
-        secretStore.clearSecret(AndroidKeystoreSecretStore.KEY_HF_TOKEN)
-        secretVersion.value = System.nanoTime()
     }
 
     suspend fun wipeAllStoredApiKeys() {
         secretStore.clearSecret(AndroidKeystoreSecretStore.KEY_XKIRO_API)
         secretStore.clearSecret(AndroidKeystoreSecretStore.KEY_IMAGE_API)
         secretStore.clearSecret(AndroidKeystoreSecretStore.KEY_BG_REMOVAL_API)
-        secretStore.clearSecret(AndroidKeystoreSecretStore.KEY_HF_TOKEN)
         secretVersion.value = System.nanoTime()
     }
 
@@ -258,9 +227,7 @@ class SettingsDataStore(
         private val KEY_OUTPUT_LANGUAGE = stringPreferencesKey("output_language")
         private val KEY_PRIVACY_SCREEN_SHIELD = booleanPreferencesKey("privacy_screen_shield_v2")
         private val KEY_PRIVATE_MODE_NO_HISTORY = booleanPreferencesKey("private_mode_no_history")
-        private val KEY_CHAT_ENGINE_MODE = stringPreferencesKey("chat_engine_mode")
-        private val KEY_ACTIVE_LOCAL_MODEL_ID = stringPreferencesKey("active_local_model_id")
-        private val KEY_LOCAL_BACKEND_PREF = stringPreferencesKey("local_backend_pref")
+        private val KEY_AI_MEMORY_ENABLED = booleanPreferencesKey("ai_memory_enabled_v1")
         private val KEY_LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
         private val KEY_XKIRO_BASE_URL = stringPreferencesKey("xkiro_base_url")
         private val KEY_XKIRO_MODEL_ID = stringPreferencesKey("xkiro_model_id")

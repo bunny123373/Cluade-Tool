@@ -51,6 +51,7 @@ class ClaudeCodeSidebarTest {
         var currentRoute by mutableStateOf(AppRoutes.TAB_HOME)
         var darkTheme by mutableStateOf(false)
         var newChatClicked = false
+        var memoryOpened = false
         var selectedConversationId: Long? = null
 
         composeRule.setContent {
@@ -69,7 +70,7 @@ class ClaudeCodeSidebarTest {
                             )
                         ),
                         activeConversationId = selectedConversationId,
-                        localModelCount = 1,
+                        memoryCount = 3,
                         darkTheme = darkTheme,
                         uiLanguage = UiLanguage.ENGLISH,
                         showCloseButton = true,
@@ -77,7 +78,7 @@ class ClaudeCodeSidebarTest {
                         onClose = {},
                         onNewChat = { newChatClicked = true },
                         onSelectNavRoute = { currentRoute = it },
-                        onOpenLocalModels = { currentRoute = AppRoutes.LOCAL_MODELS },
+                        onOpenMemory = { memoryOpened = true },
                         onSelectConversation = {
                             selectedConversationId = it
                             currentRoute = AppRoutes.TAB_CHAT
@@ -101,9 +102,9 @@ class ClaudeCodeSidebarTest {
         composeRule.waitForIdle()
         assertEquals(AppRoutes.TAB_TOOLS, currentRoute)
 
-        composeRule.onNodeWithTag("sidebar_local_models").performScrollTo().performClick()
+        composeRule.onNodeWithTag("sidebar_ai_memory").performScrollTo().performClick()
         composeRule.waitForIdle()
-        assertEquals(AppRoutes.LOCAL_MODELS, currentRoute)
+        assertTrue(memoryOpened)
 
         // Open a recent conversation from sidebar
         composeRule.onNodeWithTag("sidebar_recent_chat_7").performScrollTo().performClick()
@@ -162,7 +163,7 @@ class ClaudeCodeSidebarTest {
                             navItems = sampleNavItems,
                             recentConversations = emptyList(),
                             activeConversationId = null,
-                            localModelCount = 0,
+                            memoryCount = 0,
                             darkTheme = false,
                             uiLanguage = UiLanguage.ENGLISH,
                             showCloseButton = true,
@@ -178,7 +179,7 @@ class ClaudeCodeSidebarTest {
                             },
                             onNewChat = {},
                             onSelectNavRoute = {},
-                            onOpenLocalModels = {},
+                            onOpenMemory = {},
                             onSelectConversation = {},
                             onToggleTheme = {},
                             onToggleLanguage = {},
@@ -207,5 +208,30 @@ class ClaudeCodeSidebarTest {
         composeRule.onNodeWithTag("sidebar_close_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("open_sidebar_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun `claude image preparing card and thinking indicator render cleanly in light mode`() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            BaluAiToolsTheme(darkTheme = false) {
+                androidx.compose.foundation.layout.Column {
+                    com.example.ui.components.ClaudeImagePreparingCard(
+                        prompt = "Sunrise over Charminar",
+                        aspectRatio = "16:9",
+                        modelId = "sensenova/sensenova-u1.5-lite",
+                        statusText = "Synthesizing fine textures…"
+                    )
+                    com.example.ui.components.ClaudeThinkingIndicator(
+                        statusText = null,
+                        recalledMemoryCount = 2
+                    )
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.onNodeWithTag("claude_image_preparing_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("claude_thinking_indicator").assertIsDisplayed()
+        composeRule.onNodeWithText("Thinking • 2 memories active").assertIsDisplayed()
     }
 }

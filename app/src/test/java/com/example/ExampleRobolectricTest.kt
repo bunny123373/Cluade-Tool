@@ -519,63 +519,91 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `room v4 local models repository catalog parser and v2 release changelog work`() = runTest {
+    fun `room v5 ai memory repository extractor prompt injection and memory slash commands work`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, BaluAiDatabase::class.java)
             .allowMainThreadQueries()
             .build()
         try {
-            val repo = com.example.data.LocalModelRepository(db.localModelDao())
-            val modelFile = File(context.filesDir, "local_models/smollm_test.litertlm").apply {
-                parentFile?.mkdirs()
-                writeBytes(ByteArray(2048) { 7 })
-            }
+            val repo = com.example.data.AiMemoryRepository(db.aiMemoryDao())
 
-            repo.upsertModel(
-                com.example.database.LocalModelEntity(
-                    id = "smollm-135m-litert",
-                    displayName = "SmolLM 135M",
-                    repoId = "litert-community/SmolLM-135M-Instruct",
-                    fileName = "SmolLM-135M-Instruct_multi-prefill-seq_q8_ekv1280.litertlm",
-                    localFilePath = modelFile.absolutePath,
-                    sizeBytes = modelFile.length(),
-                    quantizationLabel = "LiteRT-LM • Tiny",
-                    sourceUrl = "https://huggingface.co/litert-community/SmolLM-135M-Instruct"
-                )
+            val id1 = repo.rememberFact(
+                content = "User's name is Balu",
+                category = "Profile",
+                isPinned = true
             )
-            val installed = repo.installedModels.first()
-            assertEquals(1, installed.size)
-            assertEquals("SmolLM 135M", installed.first().displayName)
+            assertTrue(id1 > 0L)
+            // Duplicate insert refreshes existing row instead of duplicating
+            val dupId = repo.rememberFact(
+                content = "user's name is balu",
+                category = "Profile"
+            )
+            assertEquals(id1, dupId)
+            assertEquals(1, repo.memories.first().size)
 
-            repo.deleteModelAndFile(installed.first())
-            assertTrue(repo.installedModels.first().isEmpty())
-            assertFalse(modelFile.exists())
+            val id2 = repo.rememberFact(
+                content = "Prefers concise Telugu explanations",
+                category = "Preference"
+            )
+            assertTrue(id2 > 0L)
+            assertEquals(2, repo.getActiveMemoriesOnce().size)
+
+            // Toggle active off excludes it from active prompt injection
+            repo.toggleActive(id2, false)
+            val activeOnly = repo.getActiveMemoriesOnce()
+            assertEquals(1, activeOnly.size)
+            assertEquals("User's name is Balu", activeOnly.first().content)
+
+            // Prompt builder injects remembered facts and recent past conversation topics
+            val sysPrompt = com.example.ai.AiPromptBuilder.buildChatSystemPrompt(
+                defaultOutputLanguage = com.example.core.OutputLanguage.ENGLISH,
+                rememberedFacts = activeOnly.map { "${it.category}: ${it.content}" },
+                recentConversationHints = listOf("Android Release Build Setup")
+            )
+            assertTrue(sysPrompt.contains("User's name is Balu"))
+            assertTrue(sysPrompt.contains("Android Release Build Setup"))
+
+            // Keyword forget deletes matching entries
+            val removed = repo.forgetByKeyword("Telugu")
+            assertEquals(1, removed)
+            assertEquals(1, repo.memories.first().size)
+
+            repo.clearAllMemories()
+            assertTrue(repo.memories.first().isEmpty())
         } finally {
             db.close()
         }
 
-        // Hugging Face tree JSON resolver prefers .litertlm int4/ekv bundle
-        val sampleHfJson = """
-            [
-              {"path": "README.md", "size": 1200},
-              {"path": "model_fp32.task", "size": 900000000},
-              {"path": "Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.litertlm", "lfs": {"size": 520000000}},
-              {"path": "Qwen2.5-0.5B-Instruct_int4_ekv1280.litertlm", "lfs": {"size": 310000000}}
-            ]
-        """.trimIndent()
-        val resolved = com.example.features.localai.LocalModelCatalog.parseHuggingFaceTreeJson(
-            "litert-community/Qwen2.5-0.5B-Instruct",
-            sampleHfJson
+        // Auto memory extraction catches natural personal facts and ignores generic questions
+        val extracted = com.example.features.memory.AiMemoryExtractor.extractCandidates(
+            "Remember that my name is Balu and I prefer Kotlin Compose."
         )
-        assertTrue(resolved != null)
-        assertEquals("Qwen2.5-0.5B-Instruct_int4_ekv1280.litertlm", resolved!!.fileName)
-        assertEquals(310000000L, resolved.sizeBytes)
-        assertTrue(resolved.downloadUrl.startsWith("https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/"))
+        assertTrue(extracted.isNotEmpty())
+        assertTrue(extracted.any { it.content.contains("Balu", ignoreCase = true) })
 
-        // Verify /models & /whatsnew slash commands and v2.0.0 release metadata
-        val parsedModels = com.example.features.chat.SlashCommandCatalog.parse("/offline-ai")
-        assertTrue(parsedModels is com.example.features.chat.ParsedSlashCommand.Matched)
-        assertEquals("/models", (parsedModels as com.example.features.chat.ParsedSlashCommand.Matched).spec.command)
+        val extractedName = com.example.features.memory.AiMemoryExtractor.extractCandidates(
+            "My name is Balu Jeswanth"
+        )
+        assertTrue(extractedName.any { it.category == "Profile" && it.content.contains("Balu Jeswanth") })
+
+        val ignoredQuestion = com.example.features.memory.AiMemoryExtractor.extractCandidates(
+            "What is the capital of Telangana?"
+        )
+        assertTrue(ignoredQuestion.isEmpty())
+
+        // Verify /remember, /memories, /forget, /whatsnew slash commands and local models removal
+        val parsedRemember = com.example.features.chat.SlashCommandCatalog.parse("/remember I love Compose")
+        assertTrue(parsedRemember is com.example.features.chat.ParsedSlashCommand.Matched)
+        assertEquals("/remember", (parsedRemember as com.example.features.chat.ParsedSlashCommand.Matched).spec.command)
+        assertEquals("I love Compose", parsedRemember.argument)
+
+        val parsedMemories = com.example.features.chat.SlashCommandCatalog.parse("/mem")
+        assertTrue(parsedMemories is com.example.features.chat.ParsedSlashCommand.Matched)
+        assertEquals("/memories", (parsedMemories as com.example.features.chat.ParsedSlashCommand.Matched).spec.command)
+
+        val parsedForget = com.example.features.chat.SlashCommandCatalog.parse("/forget Compose")
+        assertTrue(parsedForget is com.example.features.chat.ParsedSlashCommand.Matched)
+        assertEquals("/forget", (parsedForget as com.example.features.chat.ParsedSlashCommand.Matched).spec.command)
 
         val parsedWhatsNew = com.example.features.chat.SlashCommandCatalog.parse("/update")
         assertTrue(parsedWhatsNew is com.example.features.chat.ParsedSlashCommand.Matched)
@@ -584,77 +612,7 @@ class ExampleRobolectricTest {
         assertEquals("2.0.0", com.example.features.whatsnew.ReleaseChangelog.CURRENT_VERSION_NAME)
         assertEquals(2, com.example.features.whatsnew.ReleaseChangelog.CURRENT_VERSION_CODE)
         assertTrue(com.example.features.whatsnew.ReleaseChangelog.highlights.size >= 4)
-        assertTrue(ToolCatalog.findById("local_ai_models") != null)
-    }
-
-    @Test
-    fun `litert native library preloader checks 64-bit abi loads litertlm_jni and catches link errors`() {
-        assertTrue(
-            com.example.features.localai.LiteRtLocalLlmRuntime.isDeviceAbiSupported(
-                supported64BitAbis = arrayOf("arm64-v8a"),
-                is64BitProcess = true
-            )
-        )
-        assertTrue(
-            com.example.features.localai.LiteRtLocalLlmRuntime.isDeviceAbiSupported(
-                supported64BitAbis = arrayOf("x86_64"),
-                is64BitProcess = true
-            )
-        )
-        assertFalse(
-            com.example.features.localai.LiteRtLocalLlmRuntime.isDeviceAbiSupported(
-                supported64BitAbis = emptyArray(),
-                is64BitProcess = true
-            )
-        )
-        assertFalse(
-            com.example.features.localai.LiteRtLocalLlmRuntime.isDeviceAbiSupported(
-                supported64BitAbis = arrayOf("arm64-v8a"),
-                is64BitProcess = false
-            )
-        )
-
-        val loadedLibs = mutableListOf<String>()
-        val okRes = com.example.features.localai.LiteRtLocalLlmRuntime.ensureNativeLibraryLoadedWith(
-            supported64BitAbis = arrayOf("arm64-v8a"),
-            is64BitProcess = true,
-            libraryLoader = { loadedLibs += it }
-        )
-        assertTrue(okRes.isSuccess)
-        assertEquals(listOf("litertlm_jni"), loadedLibs)
-
-        val unsupportedRes = com.example.features.localai.LiteRtLocalLlmRuntime.ensureNativeLibraryLoadedWith(
-            supported64BitAbis = emptyArray(),
-            is64BitProcess = false,
-            libraryLoader = { error("Should not attempt to load on 32-bit ABI") }
-        )
-        assertTrue(unsupportedRes.isFailure)
-        assertTrue(unsupportedRes.exceptionOrNull()?.message.orEmpty().contains("64-bit"))
-
-        val linkErrRes = com.example.features.localai.LiteRtLocalLlmRuntime.ensureNativeLibraryLoadedWith(
-            supported64BitAbis = arrayOf("x86_64"),
-            is64BitProcess = true,
-            libraryLoader = { throw UnsatisfiedLinkError("liblitertlm_jni.so not found") }
-        )
-        assertTrue(linkErrRes.isFailure)
-        assertTrue(linkErrRes.exceptionOrNull()?.message.orEmpty().contains("native library"))
-
-        assertTrue(
-            com.example.features.localai.LiteRtLocalLlmRuntime.isLikelyEmulator(
-                fingerprint = "google/sdk_gphone64_x86_64/emu64xa:15",
-                model = "sdk_gphone64_x86_64",
-                hardware = "ranchu",
-                product = "sdk_gphone64_x86_64"
-            )
-        )
-        assertFalse(
-            com.example.features.localai.LiteRtLocalLlmRuntime.isLikelyEmulator(
-                fingerprint = "google/husky/husky:15/AP3A",
-                model = "Pixel 8 Pro",
-                hardware = "husky",
-                product = "husky"
-            )
-        )
+        assertTrue(ToolCatalog.findById("local_ai_models") == null)
     }
 }
 

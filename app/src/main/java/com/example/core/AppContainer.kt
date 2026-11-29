@@ -1,17 +1,15 @@
 package com.example.core
 
 import android.content.Context
+import com.example.data.AiMemoryRepository
 import com.example.data.ChatRepository
 import com.example.data.GeneratedImageRepository
 import com.example.data.HistoryRepository
-import com.example.data.LocalModelRepository
 import com.example.data.PinnedToolsRepository
 import com.example.data.SettingsRepository
 import com.example.data.VaultRepository
 import com.example.database.BaluAiDatabase
 import com.example.features.backup.LocalBackupEngine
-import com.example.features.localai.LiteRtLocalLlmRuntime
-import com.example.features.localai.LocalModelManager
 import com.example.network.BackgroundRemovalService
 import com.example.network.ImageGenerationService
 import com.example.network.XKiroAiService
@@ -40,15 +38,7 @@ class AppContainer(context: Context) {
     )
     val pinnedToolsRepository: PinnedToolsRepository = PinnedToolsRepository(database.pinnedToolDao())
     val generatedImageRepository: GeneratedImageRepository = GeneratedImageRepository(database.generatedImageDao())
-    val localModelRepository: LocalModelRepository = LocalModelRepository(database.localModelDao())
-    val localLlmRuntime: LiteRtLocalLlmRuntime = LiteRtLocalLlmRuntime(appContext)
-    val localModelManager: LocalModelManager = LocalModelManager(
-        context = appContext,
-        okHttpClient = okHttpClient,
-        repository = localModelRepository,
-        settingsRepository = settingsRepository,
-        runtime = localLlmRuntime
-    )
+    val aiMemoryRepository: AiMemoryRepository = AiMemoryRepository(database.aiMemoryDao())
     val handoffBus: ToolHandoffBus = ToolHandoffBus()
     val localBackupEngine: LocalBackupEngine = LocalBackupEngine(database)
 }

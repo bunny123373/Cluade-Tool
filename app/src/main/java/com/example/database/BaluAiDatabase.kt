@@ -17,9 +17,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PromptTemplateEntity::class,
         PinnedToolEntity::class,
         GeneratedImageEntity::class,
-        LocalModelEntity::class
+        AiMemoryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class BaluAiDatabase : RoomDatabase() {
@@ -29,7 +29,7 @@ abstract class BaluAiDatabase : RoomDatabase() {
     abstract fun promptTemplateDao(): PromptTemplateDao
     abstract fun pinnedToolDao(): PinnedToolDao
     abstract fun generatedImageDao(): GeneratedImageDao
-    abstract fun localModelDao(): LocalModelDao
+    abstract fun aiMemoryDao(): AiMemoryDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -115,6 +115,26 @@ abstract class BaluAiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `local_models`")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_memories` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `sourceConversationId` INTEGER,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: BaluAiDatabase? = null
 
@@ -125,7 +145,7 @@ abstract class BaluAiDatabase : RoomDatabase() {
                     BaluAiDatabase::class.java,
                     "balu_ai_tools.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

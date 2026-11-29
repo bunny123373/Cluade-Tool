@@ -4,19 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AiPromptBuilder
+import com.example.data.AiMemoryRepository
 import com.example.data.ChatRepository
 import com.example.data.GeneratedImageRepository
 import com.example.data.HistoryRepository
 import com.example.data.SettingsRepository
+import com.example.database.AiMemoryEntity
 import com.example.database.ChatConversationEntity
 import com.example.database.ChatMessageEntity
-import com.example.database.LocalModelEntity
 import com.example.domain.AiStreamEvent
 import com.example.domain.AppSettings
-import com.example.domain.ChatEngineMode
 import com.example.domain.ChatPromptMessage
-import com.example.features.localai.LocalLlmRuntimeState
-import com.example.features.localai.LocalModelManager
+import com.example.features.memory.AiMemoryExtractor
 import com.example.network.ImageGenerationService
 import com.example.network.ImageModelResolver
 import com.example.network.XKiroAiService
@@ -36,8 +35,14 @@ import java.io.File
 data class AiChatUiState(
     val activeConversationId: Long? = null,
     val isStreaming: Boolean = false,
+    val isGeneratingImage: Boolean = false,
+    val generatingImagePrompt: String? = null,
+    val generatingImageAspect: String = "1:1",
+    val generatingImageModel: String = "",
     val streamingBuffer: String = "",
     val inlineStatusMessage: String? = null,
+    val recalledMemoryCount: Int = 0,
+    val lastSavedMemoryNotice: String? = null,
     val errorMessage: String? = null,
     val isConfigError: Boolean = false,
     val lastUserPrompt: String? = null,
@@ -52,7 +57,7 @@ class AiChatViewModel(
     private val aiService: XKiroAiService,
     private val imageService: ImageGenerationService? = null,
     private val generatedImageRepository: GeneratedImageRepository? = null,
-    private val localModelManager: LocalModelManager? = null
+    private val aiMemoryRepository: AiMemoryRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AiChatUiState())
@@ -70,11 +75,12 @@ class AiChatViewModel(
         emptyList()
     )
 
-    val installedLocalModels: StateFlow<List<LocalModelEntity>> =
-        localModelManager?.installedModels ?: MutableStateFlow(emptyList())
-
-    val localRuntimeState: StateFlow<LocalLlmRuntimeState> =
-        localModelManager?.runtimeState ?: MutableStateFlow(LocalLlmRuntimeState.Unloaded)
+    val memories: StateFlow<List<AiMemoryEntity>> =
+        (aiMemoryRepository?.memories ?: flowOf(emptyList())).stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            emptyList()
+        )
 
     val conversations: StateFlow<List<ChatConversationEntity>> = chatRepository.conversations.stateIn(
         viewModelScope,
@@ -128,13 +134,106 @@ class AiChatViewModel(
         _uiState.update { it.copy(attachmentDraft = null) }
     }
 
+    fun dismissSavedMemoryNotice() {
+        _uiState.update { it.copy(lastSavedMemoryNotice = null) }
+    }
+
+    fun addMemory(content: String, category: String = "General", isPinned: Boolean = false) {
+        val repo = aiMemoryRepository ?: return
+        val cleaned = content.trim()
+        if (cleaned.length < 3) return
+        viewModelScope.launch {
+            repo.rememberFact(
+                content = cleaned,
+                category = category.ifBlank { AiMemoryExtractor.classifyCategory(cleaned) },
+                isPinned = isPinned,
+                sourceConversationId = activeConvIdFlow.value
+            )
+            _uiState.update { it.copy(lastSavedMemoryNotice = cleaned) }
+        }
+    }
+
+    fun toggleMemoryPinned(id: Long, pinned: Boolean) {
+        val repo = aiMemoryRepository ?: return
+        viewModelScope.launch { repo.togglePinned(id, pinned) }
+    }
+
+    fun toggleMemoryActive(id: Long, active: Boolean) {
+        val repo = aiMemoryRepository ?: return
+        viewModelScope.launch { repo.toggleActive(id, active) }
+    }
+
+    fun deleteMemory(id: Long) {
+        val repo = aiMemoryRepository ?: return
+        viewModelScope.launch { repo.deleteMemory(id) }
+    }
+
+    fun clearAllMemories() {
+        val repo = aiMemoryRepository ?: return
+        viewModelScope.launch {
+            repo.clearAllMemories()
+            _uiState.update { it.copy(lastSavedMemoryNotice = null) }
+        }
+    }
+
+    fun forgetMemoryCommand(rawCommand: String, keyword: String) {
+        val repo = aiMemoryRepository
+        val cleanKeyword = keyword.trim()
+        if (repo == null || cleanKeyword.isEmpty()) {
+            sendLocalOfflineCommand(
+                commandDisplay = rawCommand,
+                outputMarkdown = "Provide a keyword to forget, e.g. `/forget coffee`.",
+                isError = true
+            )
+            return
+        }
+        viewModelScope.launch {
+            val removed = repo.forgetByKeyword(cleanKeyword)
+            val reply = if (removed > 0) {
+                "**AI Memory Updated**\n\nForgot **$removed** saved memory item(s) matching `$cleanKeyword`."
+            } else {
+                "No saved AI memories matched `$cleanKeyword`."
+            }
+            sendLocalOfflineCommand(
+                commandDisplay = rawCommand,
+                outputMarkdown = reply,
+                isError = false
+            )
+        }
+    }
+
+    fun rememberMemoryCommand(rawCommand: String, fact: String) {
+        val repo = aiMemoryRepository
+        val cleaned = fact.trim()
+        if (repo == null || cleaned.length < 3) {
+            sendLocalOfflineCommand(
+                commandDisplay = rawCommand,
+                outputMarkdown = "Provide a fact to remember, e.g. `/remember My name is Balu and I build Android apps`.",
+                isError = true
+            )
+            return
+        }
+        viewModelScope.launch {
+            val category = AiMemoryExtractor.classifyCategory(cleaned)
+            repo.rememberFact(
+                content = cleaned,
+                category = category,
+                isPinned = false,
+                sourceConversationId = activeConvIdFlow.value
+            )
+            _uiState.update { it.copy(lastSavedMemoryNotice = cleaned) }
+            sendLocalOfflineCommand(
+                commandDisplay = rawCommand,
+                outputMarkdown = "**Saved to Persistent AI Memory (`$category`)**\n\n> $cleaned\n\nI will remember this across future chats.",
+                isError = false
+            )
+        }
+    }
+
     fun selectConversation(conversationId: Long) {
         stopGeneration()
         lastGroundedOverride = null
         activeConvIdFlow.value = conversationId
-        viewModelScope.launch {
-            localModelManager?.runtime?.resetConversation()
-        }
         _uiState.update {
             it.copy(
                 activeConversationId = conversationId,
@@ -148,15 +247,14 @@ class AiChatViewModel(
         stopGeneration()
         lastGroundedOverride = null
         activeConvIdFlow.value = null
-        viewModelScope.launch {
-            localModelManager?.runtime?.resetConversation()
-        }
         _uiState.update {
             it.copy(
                 activeConversationId = null,
                 errorMessage = null,
                 isConfigError = false,
                 streamingBuffer = "",
+                isGeneratingImage = false,
+                generatingImagePrompt = null,
                 attachmentDraft = null
             )
         }
@@ -181,7 +279,6 @@ class AiChatViewModel(
 
     fun selectModel(modelId: String) {
         viewModelScope.launch {
-            settingsRepository.setChatEngineMode(ChatEngineMode.CLOUD_XKIRO)
             settingsRepository.saveSelectedModel(modelId)
         }
     }
@@ -268,8 +365,12 @@ class AiChatViewModel(
             _uiState.update {
                 it.copy(
                     isStreaming = true,
+                    isGeneratingImage = true,
+                    generatingImagePrompt = cleanedPrompt,
+                    generatingImageAspect = aspectRatio,
+                    generatingImageModel = normalizedModel,
                     streamingBuffer = "",
-                    inlineStatusMessage = "Generating with $normalizedModel ($aspectRatio)…",
+                    inlineStatusMessage = "Preparing artwork ($aspectRatio)…",
                     errorMessage = null,
                     isConfigError = false
                 )
@@ -304,6 +405,8 @@ class AiChatViewModel(
                 _uiState.update {
                     it.copy(
                         isStreaming = false,
+                        isGeneratingImage = false,
+                        generatingImagePrompt = null,
                         streamingBuffer = "",
                         inlineStatusMessage = null
                     )
@@ -313,6 +416,8 @@ class AiChatViewModel(
                 _uiState.update {
                     it.copy(
                         isStreaming = false,
+                        isGeneratingImage = false,
+                        generatingImagePrompt = null,
                         streamingBuffer = "",
                         inlineStatusMessage = null,
                         errorMessage = err.message ?: "Image generation failed.",
@@ -367,6 +472,22 @@ class AiChatViewModel(
                 newId
             }
 
+            // Automatically detect and persist durable facts & preferences when AI Memory is active
+            var newlySavedFact: String? = null
+            if (currentSettings.aiMemoryEnabled && !currentSettings.privateModeNoHistory && aiMemoryRepository != null) {
+                val candidates = AiMemoryExtractor.extractCandidates(effectiveQuestion)
+                candidates.forEach { candidate ->
+                    val savedId = aiMemoryRepository.rememberFact(
+                        content = candidate.content,
+                        category = candidate.category,
+                        sourceConversationId = convId
+                    )
+                    if (savedId > 0L && newlySavedFact == null) {
+                        newlySavedFact = candidate.content
+                    }
+                }
+            }
+
             chatRepository.insertMessage(convId, "user", visibleUserText)
             chatRepository.touchConversation(convId, currentSettings.aiConfig.modelId)
             historyRepository.recordRecentTool("ai_chat")
@@ -375,6 +496,7 @@ class AiChatViewModel(
             _uiState.update {
                 it.copy(
                     lastUserPrompt = visibleUserText,
+                    lastSavedMemoryNotice = newlySavedFact ?: it.lastSavedMemoryNotice,
                     errorMessage = null,
                     isConfigError = false,
                     attachmentDraft = null
@@ -413,7 +535,6 @@ class AiChatViewModel(
     }
 
     fun stopGeneration() {
-        localModelManager?.runtime?.stopGeneration()
         val job = streamJob
         if (job != null && job.isActive) {
             job.cancel()
@@ -426,7 +547,15 @@ class AiChatViewModel(
             }
         }
         streamJob = null
-        _uiState.update { it.copy(isStreaming = false, streamingBuffer = "", inlineStatusMessage = null) }
+        _uiState.update {
+            it.copy(
+                isStreaming = false,
+                isGeneratingImage = false,
+                generatingImagePrompt = null,
+                streamingBuffer = "",
+                inlineStatusMessage = null
+            )
+        }
     }
 
     private fun runAssistantStream(
@@ -442,99 +571,34 @@ class AiChatViewModel(
                 .takeLast(24)
 
             val lastUserIdx = historyMessages.indexOfLast { it.role == "user" }
-            val resolvedSystemPrompt = systemPromptOverride?.takeIf { it.isNotBlank() }
-                ?: AiPromptBuilder.buildChatSystemPrompt(currentSettings.defaultOutputLanguage)
 
-            val isLocalEngine = currentSettings.chatEngineMode == ChatEngineMode.LOCAL_LITERT
-            val manager = localModelManager
+            // Recall saved persistent memories & recent cross-chat topics when AI Memory is enabled
+            val rememberedFacts: List<String>
+            val recentHints: List<String>
+            if (currentSettings.aiMemoryEnabled && aiMemoryRepository != null) {
+                rememberedFacts = aiMemoryRepository.getActiveMemoriesOnce(25)
+                    .map { "[${it.category}] ${it.content}" }
+                recentHints = chatRepository.getAllConversationsOnce()
+                    .filter { it.id != conversationId && it.title.isNotBlank() }
+                    .take(5)
+                    .map { "Previous chat topic: ${it.title}" }
+            } else {
+                rememberedFacts = emptyList()
+                recentHints = emptyList()
+            }
 
-            if (isLocalEngine && manager != null) {
-                val installed = installedLocalModels.value
-                val targetModel = installed.firstOrNull { it.id == currentSettings.activeLocalModelId }
-                    ?: installed.firstOrNull()
-                if (targetModel == null) {
-                    _uiState.update {
-                        it.copy(
-                            isStreaming = false,
-                            streamingBuffer = "",
-                            inlineStatusMessage = null,
-                            errorMessage = "No local AI model is installed yet. Type /models to download or import an offline .litertlm model.",
-                            isConfigError = false
-                        )
-                    }
-                    return@launch
-                }
-
-                val latestUserPrompt = lastTurnContentOverride?.takeIf { it.isNotBlank() }
-                    ?: historyMessages.getOrNull(lastUserIdx)?.content.orEmpty()
-                if (latestUserPrompt.isBlank()) return@launch
-
-                _uiState.update {
-                    it.copy(
-                        isStreaming = true,
-                        streamingBuffer = "",
-                        inlineStatusMessage = "Running locally on-device (${targetModel.displayName})…",
-                        errorMessage = null,
-                        isConfigError = false
-                    )
-                }
-
-                val accumulated = StringBuilder()
-                var receivedError = false
-
-                manager.runtime.streamChat(
-                    modelId = targetModel.id,
-                    displayName = targetModel.displayName,
-                    modelPath = targetModel.localFilePath,
-                    backendPreference = currentSettings.localBackendPreference,
-                    systemInstruction = resolvedSystemPrompt,
-                    userPrompt = latestUserPrompt
-                ).collect { event ->
-                    when (event) {
-                        is AiStreamEvent.Delta -> {
-                            accumulated.append(event.text)
-                            _uiState.update {
-                                it.copy(
-                                    streamingBuffer = accumulated.toString(),
-                                    inlineStatusMessage = null
-                                )
-                            }
-                        }
-                        is AiStreamEvent.Completed -> {
-                            val finalContent = accumulated.toString().trim()
-                            if (finalContent.isNotEmpty()) {
-                                chatRepository.insertMessage(conversationId, "assistant", finalContent)
-                                chatRepository.touchConversation(conversationId, "local:${targetModel.displayName}")
-                            }
-                            _uiState.update { it.copy(isStreaming = false, streamingBuffer = "", inlineStatusMessage = null) }
-                        }
-                        is AiStreamEvent.Error -> {
-                            receivedError = true
-                            val partial = accumulated.toString().trim()
-                            if (partial.isNotEmpty()) {
-                                chatRepository.insertMessage(conversationId, "assistant", partial)
-                            }
-                            _uiState.update {
-                                it.copy(
-                                    isStreaming = false,
-                                    streamingBuffer = "",
-                                    inlineStatusMessage = null,
-                                    errorMessage = event.userMessage,
-                                    isConfigError = false
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (!receivedError && _uiState.value.isStreaming) {
-                    val finalContent = accumulated.toString().trim()
-                    if (finalContent.isNotEmpty()) {
-                        chatRepository.insertMessage(conversationId, "assistant", finalContent)
-                    }
-                    _uiState.update { it.copy(isStreaming = false, streamingBuffer = "", inlineStatusMessage = null) }
-                }
-                return@launch
+            val resolvedSystemPrompt = if (!systemPromptOverride.isNullOrBlank()) {
+                AiPromptBuilder.appendMemoryContext(
+                    baseSystemPrompt = systemPromptOverride,
+                    rememberedFacts = rememberedFacts,
+                    recentConversationHints = recentHints
+                )
+            } else {
+                AiPromptBuilder.buildChatSystemPrompt(
+                    defaultOutputLanguage = currentSettings.defaultOutputLanguage,
+                    rememberedFacts = rememberedFacts,
+                    recentConversationHints = recentHints
+                )
             }
 
             val promptList = buildList {
@@ -557,8 +621,11 @@ class AiChatViewModel(
             _uiState.update {
                 it.copy(
                     isStreaming = true,
+                    isGeneratingImage = false,
+                    generatingImagePrompt = null,
                     streamingBuffer = "",
                     inlineStatusMessage = null,
+                    recalledMemoryCount = rememberedFacts.size,
                     errorMessage = null,
                     isConfigError = false
                 )
@@ -582,7 +649,13 @@ class AiChatViewModel(
                             chatRepository.insertMessage(conversationId, "assistant", finalContent)
                             chatRepository.touchConversation(conversationId, currentSettings.aiConfig.modelId)
                         }
-                        _uiState.update { it.copy(isStreaming = false, streamingBuffer = "", inlineStatusMessage = null) }
+                        _uiState.update {
+                            it.copy(
+                                isStreaming = false,
+                                streamingBuffer = "",
+                                inlineStatusMessage = null
+                            )
+                        }
                     }
                     is AiStreamEvent.Error -> {
                         receivedError = true
@@ -608,7 +681,13 @@ class AiChatViewModel(
                 if (finalContent.isNotEmpty()) {
                     chatRepository.insertMessage(conversationId, "assistant", finalContent)
                 }
-                _uiState.update { it.copy(isStreaming = false, streamingBuffer = "", inlineStatusMessage = null) }
+                _uiState.update {
+                    it.copy(
+                        isStreaming = false,
+                        streamingBuffer = "",
+                        inlineStatusMessage = null
+                    )
+                }
             }
         }
     }
@@ -620,7 +699,7 @@ class AiChatViewModel(
         private val aiService: XKiroAiService,
         private val imageService: ImageGenerationService? = null,
         private val generatedImageRepository: GeneratedImageRepository? = null,
-        private val localModelManager: LocalModelManager? = null
+        private val aiMemoryRepository: AiMemoryRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -631,7 +710,7 @@ class AiChatViewModel(
                 aiService = aiService,
                 imageService = imageService,
                 generatedImageRepository = generatedImageRepository,
-                localModelManager = localModelManager
+                aiMemoryRepository = aiMemoryRepository
             ) as T
         }
     }

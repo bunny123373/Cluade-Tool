@@ -21,6 +21,9 @@ class ChatRepository(private val chatDao: ChatDao) {
     suspend fun getMessagesOnce(conversationId: Long): List<ChatMessageEntity> =
         chatDao.getMessagesOnce(conversationId)
 
+    suspend fun getAllConversationsOnce(): List<ChatConversationEntity> =
+        chatDao.getAllConversationsOnce()
+
     suspend fun createConversation(title: String, modelId: String): Long =
         chatDao.insertConversation(
             ChatConversationEntity(
@@ -116,6 +119,7 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
 
     suspend fun setPrivacyScreenShield(enabled: Boolean) = dataStore.setPrivacyScreenShield(enabled)
     suspend fun setPrivateModeNoHistory(enabled: Boolean) = dataStore.setPrivateModeNoHistory(enabled)
+    suspend fun setAiMemoryEnabled(enabled: Boolean) = dataStore.setAiMemoryEnabled(enabled)
 
     suspend fun saveAiConfig(baseUrl: String, apiKey: String, modelId: String) =
         dataStore.saveAiConfig(baseUrl, apiKey, modelId)
@@ -141,21 +145,8 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
     suspend fun clearBgRemovalApiKey() = dataStore.clearBgRemovalApiKey()
     suspend fun wipeAllStoredApiKeys() = dataStore.wipeAllStoredApiKeys()
 
-    suspend fun setChatEngineMode(mode: com.example.domain.ChatEngineMode) =
-        dataStore.setChatEngineMode(mode)
-
-    suspend fun setActiveLocalModelId(modelId: String) =
-        dataStore.setActiveLocalModelId(modelId)
-
-    suspend fun setLocalBackendPreference(pref: com.example.domain.LocalBackendPreference) =
-        dataStore.setLocalBackendPreference(pref)
-
     suspend fun setLastSeenVersionCode(versionCode: Int) =
         dataStore.setLastSeenVersionCode(versionCode)
-
-    fun getHuggingFaceToken(): String = dataStore.getHuggingFaceToken()
-    fun saveHuggingFaceToken(token: String) = dataStore.saveHuggingFaceToken(token)
-    fun clearHuggingFaceToken() = dataStore.clearHuggingFaceToken()
 }
 
 object PromptTemplateHelper {
@@ -346,32 +337,74 @@ class GeneratedImageRepository(
     }
 }
 
-class LocalModelRepository(
-    private val dao: com.example.database.LocalModelDao
+class AiMemoryRepository(
+    private val dao: com.example.database.AiMemoryDao
 ) {
-    val installedModels: Flow<List<com.example.database.LocalModelEntity>> =
-        dao.observeInstalledModels()
+    val memories: Flow<List<com.example.database.AiMemoryEntity>> = dao.observeAllMemories()
 
-    suspend fun getInstalledOnce(): List<com.example.database.LocalModelEntity> =
-        dao.getInstalledModelsOnce()
+    suspend fun getActiveMemoriesOnce(limit: Int = 30): List<com.example.database.AiMemoryEntity> =
+        dao.getActiveMemoriesOnce(limit)
 
-    suspend fun getModelById(id: String): com.example.database.LocalModelEntity? =
-        dao.getModelById(id)
+    suspend fun getAllMemoriesOnce(): List<com.example.database.AiMemoryEntity> =
+        dao.getAllMemoriesOnce()
 
-    suspend fun upsertModel(entity: com.example.database.LocalModelEntity) =
-        dao.upsertModel(entity)
-
-    suspend fun touchLastUsed(id: String) =
-        dao.touchLastUsed(id)
-
-    suspend fun deleteModelAndFile(entity: com.example.database.LocalModelEntity) {
-        dao.deleteModel(entity.id)
-        runCatching {
-            val file = java.io.File(entity.localFilePath)
-            if (file.exists()) file.delete()
+    /**
+     * Saves a memory fact with smart case-insensitive deduplication so repeated statements
+     * refresh the existing entry instead of creating duplicates.
+     */
+    suspend fun rememberFact(
+        content: String,
+        category: String = "General",
+        isPinned: Boolean = false,
+        sourceConversationId: Long? = null
+    ): Long {
+        val cleaned = content.trim().replace(Regex("\\s+"), " ").take(240)
+        if (cleaned.length < 3) return -1L
+        val existing = dao.getAllMemoriesOnce()
+        val match = existing.firstOrNull {
+            it.content.equals(cleaned, ignoreCase = true)
         }
+        val now = System.currentTimeMillis()
+        if (match != null) {
+            val preferredContent = if (cleaned.count { it.isUpperCase() } >= match.content.count { it.isUpperCase() }) {
+                cleaned
+            } else {
+                match.content
+            }
+            dao.updateMemoryContent(
+                id = match.id,
+                content = preferredContent,
+                category = category.ifBlank { match.category },
+                updatedAt = now
+            )
+            if (!match.isActive) dao.setActive(match.id, true, now)
+            if (isPinned && !match.isPinned) dao.setPinned(match.id, true, now)
+            return match.id
+        }
+        return dao.insertMemory(
+            com.example.database.AiMemoryEntity(
+                content = cleaned,
+                category = category.ifBlank { "General" },
+                isPinned = isPinned,
+                isActive = true,
+                sourceConversationId = sourceConversationId,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
     }
+
+    suspend fun togglePinned(id: Long, pinned: Boolean) = dao.setPinned(id, pinned)
+
+    suspend fun toggleActive(id: Long, active: Boolean) = dao.setActive(id, active)
+
+    suspend fun deleteMemory(id: Long) = dao.deleteMemory(id)
+
+    suspend fun forgetByKeyword(keyword: String): Int {
+        val q = keyword.trim()
+        if (q.isEmpty()) return 0
+        return dao.deleteMatchingKeyword(q)
+    }
+
+    suspend fun clearAllMemories() = dao.clearAllMemories()
 }
-
-
-

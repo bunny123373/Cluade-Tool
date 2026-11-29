@@ -76,6 +76,8 @@ import com.example.network.ImageGenerationService
 import com.example.network.ImageModelCheckResult
 import com.example.network.ImageModelResolver
 import com.example.ui.components.ChipSelectorRow
+import com.example.ui.components.ClaudeAnimatedImageReveal
+import com.example.ui.components.ClaudeImagePreparingCard
 import com.example.ui.components.ErrorBanner
 import com.example.ui.components.ProviderSetupCard
 import com.example.ui.components.SaasCard
@@ -302,7 +304,11 @@ fun AiImageGenScreen(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = if (settings.imageConfig.apiKey.isNotBlank()) "Key Ready" else "No Key",
+                                        text = when {
+                                            settings.imageConfig.usingBuildSecretKey -> "Build Secret"
+                                            settings.imageConfig.apiKey.isNotBlank() -> "Key Ready"
+                                            else -> "No Key"
+                                        },
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = if (settings.imageConfig.apiKey.isNotBlank()) SuccessGreen
                                         else MaterialTheme.colorScheme.onSurfaceVariant
@@ -451,26 +457,31 @@ fun AiImageGenScreen(
                 }
             }
 
+            if (isLoading) {
+                item(key = "image_gen_preparing") {
+                    ClaudeImagePreparingCard(
+                        prompt = prompt,
+                        aspectRatio = selectedAspect,
+                        modelId = ImageModelResolver.normalizeImageModelId(modelInput),
+                        statusText = generationStatus
+                    )
+                }
+            }
+
             generatedFile?.let { file ->
-                item {
+                item(key = "image_gen_result_${file.name}") {
                     SaasCard {
                         Text("Generated Preview", style = MaterialTheme.typography.titleMedium)
                         Spacer(modifier = Modifier.height(10.dp))
-                        AsyncImage(
-                            model = file,
+                        ClaudeAnimatedImageReveal(
+                            file = file,
                             contentDescription = "Generated AI image preview",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(
-                                    when (selectedAspect) {
-                                        "16:9" -> 16f / 9f
-                                        "9:16" -> 9f / 16f
-                                        else -> 1f
-                                    }
-                                )
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                            aspectRatio = when (selectedAspect) {
+                                "16:9" -> 16f / 9f
+                                "9:16" -> 9f / 16f
+                                else -> 1f
+                            },
+                            contentScale = ContentScale.Fit
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Row(

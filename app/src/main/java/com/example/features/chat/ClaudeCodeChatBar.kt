@@ -83,7 +83,8 @@ fun ClaudeCodeChatBar(
     isVoiceListening: Boolean,
     voiceLocale: VoiceLocaleOption,
     modelId: String,
-    isLocalMode: Boolean = false,
+    activeMemoryCount: Int = 0,
+    aiMemoryEnabled: Boolean = true,
     attachmentDraft: ChatAttachmentDraft?,
     readyAttachment: ChatAttachmentDraft?,
     hasAssistantContent: Boolean,
@@ -370,21 +371,13 @@ fun ClaudeCodeChatBar(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 6.dp)
                             ) {
-                                if (isLocalMode) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(SuccessGreen)
-                                    )
-                                }
                                 Text(
                                     text = shortModelLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = MonoFontFamily,
                                         fontWeight = FontWeight.Medium
                                     ),
-                                    color = if (isLocalMode) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
@@ -392,7 +385,7 @@ fun ClaudeCodeChatBar(
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = "Switch model",
-                                    tint = if (isLocalMode) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -507,10 +500,14 @@ fun ClaudeCodeChatBar(
                         fontFamily = MonoFontFamily,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = if (isLocalMode) SuccessGreen else MaterialTheme.colorScheme.primary
+                    color = if (aiMemoryEnabled && activeMemoryCount > 0) SuccessGreen else MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = if (isLocalMode) "offline local llm" else "in-chat mode",
+                    text = if (aiMemoryEnabled && activeMemoryCount > 0) {
+                        "memory active ($activeMemoryCount)"
+                    } else {
+                        "in-chat mode"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = MonoFontFamily
                     ),

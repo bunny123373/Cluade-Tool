@@ -184,23 +184,39 @@ interface GeneratedImageDao {
 }
 
 @Dao
-interface LocalModelDao {
-    @Query("SELECT * FROM local_models ORDER BY lastUsedAt DESC, installedAt DESC")
-    fun observeInstalledModels(): Flow<List<LocalModelEntity>>
+interface AiMemoryDao {
+    @Query("SELECT * FROM ai_memories ORDER BY isPinned DESC, updatedAt DESC")
+    fun observeAllMemories(): Flow<List<AiMemoryEntity>>
 
-    @Query("SELECT * FROM local_models ORDER BY lastUsedAt DESC, installedAt DESC")
-    suspend fun getInstalledModelsOnce(): List<LocalModelEntity>
+    @Query("SELECT * FROM ai_memories WHERE isActive = 1 ORDER BY isPinned DESC, updatedAt DESC LIMIT :limit")
+    suspend fun getActiveMemoriesOnce(limit: Int = 30): List<AiMemoryEntity>
 
-    @Query("SELECT * FROM local_models WHERE id = :id LIMIT 1")
-    suspend fun getModelById(id: String): LocalModelEntity?
+    @Query("SELECT * FROM ai_memories ORDER BY isPinned DESC, updatedAt DESC")
+    suspend fun getAllMemoriesOnce(): List<AiMemoryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertModel(entity: LocalModelEntity)
+    suspend fun insertMemory(entity: AiMemoryEntity): Long
 
-    @Query("UPDATE local_models SET lastUsedAt = :usedAt WHERE id = :id")
-    suspend fun touchLastUsed(id: String, usedAt: Long = System.currentTimeMillis())
+    @Query("UPDATE ai_memories SET content = :content, category = :category, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateMemoryContent(
+        id: Long,
+        content: String,
+        category: String,
+        updatedAt: Long = System.currentTimeMillis()
+    )
 
-    @Query("DELETE FROM local_models WHERE id = :id")
-    suspend fun deleteModel(id: String)
+    @Query("UPDATE ai_memories SET isPinned = :pinned, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setPinned(id: Long, pinned: Boolean, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE ai_memories SET isActive = :active, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setActive(id: Long, active: Boolean, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM ai_memories WHERE id = :id")
+    suspend fun deleteMemory(id: Long)
+
+    @Query("DELETE FROM ai_memories WHERE LOWER(content) LIKE '%' || LOWER(:keyword) || '%'")
+    suspend fun deleteMatchingKeyword(keyword: String): Int
+
+    @Query("DELETE FROM ai_memories")
+    suspend fun clearAllMemories()
 }
-

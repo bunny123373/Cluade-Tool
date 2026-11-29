@@ -33,8 +33,8 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -79,7 +79,6 @@ import com.example.core.UiLanguage
 import com.example.database.GeneratedImageEntity
 import com.example.database.RecentToolEntity
 import com.example.domain.AppSettings
-import com.example.domain.ChatEngineMode
 import com.example.domain.ToolCatalog
 import com.example.domain.ToolCategory
 import com.example.domain.ToolItem
@@ -113,8 +112,8 @@ fun HomeScreen(
     onOpenGallery: () -> Unit = {},
     onOpenThumbnailStudio: () -> Unit = {},
     onOpenBackup: () -> Unit = {},
-    localModelCount: Int = 0,
-    onOpenLocalModels: () -> Unit = {},
+    memoryCount: Int = 0,
+    onOpenMemory: () -> Unit = {},
     onOpenWhatsNew: () -> Unit = {},
     onToggleLanguage: () -> Unit,
     onOpenSidebar: (() -> Unit)? = null,
@@ -308,20 +307,20 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(7.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            val isLocalEngine = settings.chatEngineMode == ChatEngineMode.LOCAL_LITERT
-                            val engineOnline = isAiReady || (isLocalEngine && localModelCount > 0)
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(if (engineOnline) SuccessGreen else WarningAmber)
+                                    .background(if (isAiReady) SuccessGreen else WarningAmber)
                             )
                             Text(
                                 text = when {
-                                    isLocalEngine && localModelCount > 0 -> "local litert-lm • $localModelCount offline"
-                                    isAiReady -> "xkiro • ${settings.aiConfig.modelId.ifBlank { "ready" }}"
-                                    localModelCount > 0 -> "offline ready • $localModelCount local models"
-                                    else -> "xkiro or /models offline"
+                                    isAiReady && settings.aiMemoryEnabled && memoryCount > 0 ->
+                                        "xkiro • ${settings.aiConfig.modelId.ifBlank { "ready" }} • $memoryCount memories"
+                                    isAiReady ->
+                                        "xkiro • ${settings.aiConfig.modelId.ifBlank { "ready" }}"
+                                    else ->
+                                        "configure xkiro api key in settings"
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -422,9 +421,9 @@ fun HomeScreen(
                                     )
                                     Text(
                                         text = if (lang == UiLanguage.TELUGU) {
-                                            "AI ని అడగండి లేదా /models, /image రన్ చేయండి…"
+                                            "AI ని అడగండి లేదా /remember, /image రన్ చేయండి…"
                                         } else {
-                                            "Ask AI, or run /models, /image, /seo…"
+                                            "Ask AI, or run /remember, /image, /seo…"
                                         },
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -477,7 +476,7 @@ fun HomeScreen(
                                 )
                             }
                             OutlinedButton(
-                                onClick = onOpenLocalModels,
+                                onClick = onOpenMemory,
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 colors = ButtonDefaults.outlinedButtonColors(
@@ -486,22 +485,22 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .testTag("home_local_models_button")
+                                    .testTag("home_ai_memory_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Memory,
+                                    imageVector = Icons.Outlined.Psychology,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (localModelCount > 0) {
-                                        "Local AI ($localModelCount)"
+                                    text = if (memoryCount > 0) {
+                                        "AI Memory ($memoryCount)"
                                     } else if (lang == UiLanguage.TELUGU) {
-                                        "లోకల్ AI"
+                                        "AI మెమరీ"
                                     } else {
-                                        "Local Models"
+                                        "AI Memory"
                                     },
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                     maxLines = 1,

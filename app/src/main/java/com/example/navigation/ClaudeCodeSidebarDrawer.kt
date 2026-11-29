@@ -41,8 +41,8 @@ import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.HorizontalDivider
@@ -147,7 +147,7 @@ internal fun ClaudeCodeSidebarContent(
     navItems: List<SidebarNavItem>,
     recentConversations: List<ChatConversationEntity>,
     activeConversationId: Long?,
-    localModelCount: Int,
+    memoryCount: Int,
     darkTheme: Boolean,
     uiLanguage: UiLanguage,
     showCloseButton: Boolean,
@@ -155,7 +155,7 @@ internal fun ClaudeCodeSidebarContent(
     onClose: () -> Unit,
     onNewChat: () -> Unit,
     onSelectNavRoute: (String) -> Unit,
-    onOpenLocalModels: () -> Unit,
+    onOpenMemory: () -> Unit,
     onSelectConversation: (Long) -> Unit,
     onToggleTheme: () -> Unit,
     onToggleLanguage: () -> Unit,
@@ -358,17 +358,16 @@ internal fun ClaudeCodeSidebarContent(
                         )
                     }
 
-                    // Offline Local AI Models shortcut inside workspace
-                    item(key = "nav_local_models") {
-                        val selected = currentRoute == AppRoutes.LOCAL_MODELS
+                    // Persistent AI Memory shortcut inside workspace
+                    item(key = "nav_ai_memory") {
                         SidebarRowItem(
-                            label = "Local AI Models",
-                            selected = selected,
-                            icon = Icons.Outlined.Memory,
-                            badgeText = if (localModelCount > 0) "$localModelCount" else "offline",
-                            badgeIsAccent = localModelCount > 0,
-                            testTagName = "sidebar_local_models",
-                            onClick = onOpenLocalModels
+                            label = "AI Memory",
+                            selected = false,
+                            icon = Icons.Outlined.Psychology,
+                            badgeText = if (memoryCount > 0) "$memoryCount" else "auto",
+                            badgeIsAccent = memoryCount > 0,
+                            testTagName = "sidebar_ai_memory",
+                            onClick = onOpenMemory
                         )
                     }
 

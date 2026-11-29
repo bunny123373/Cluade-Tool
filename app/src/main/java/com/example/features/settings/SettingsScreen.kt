@@ -35,9 +35,9 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyOff
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
 import androidx.compose.material.icons.outlined.Security
@@ -111,7 +111,8 @@ fun SettingsScreen(
     chatRepository: ChatRepository? = null,
     historyRepository: HistoryRepository? = null,
     onOpenBackup: (() -> Unit)? = null,
-    onOpenLocalModels: (() -> Unit)? = null,
+    onOpenMemory: (() -> Unit)? = null,
+    memoryCount: Int = 0,
     onOpenWhatsNew: (() -> Unit)? = null,
     onOpenSidebar: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -271,6 +272,20 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
 
+                    // Persistent AI Memory Toggle
+                    PrivacyToggleRow(
+                        icon = Icons.Outlined.Psychology,
+                        title = "AI Memory (Remember Across Chats)",
+                        subtitle = "Automatically recall saved facts, preferences & recent context in new conversations",
+                        checked = settings.aiMemoryEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch { settingsRepository.setAiMemoryEnabled(enabled) }
+                        },
+                        testTag = "settings_ai_memory_switch"
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+
                     // Quick Privacy Maintenance Actions
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -400,16 +415,19 @@ fun SettingsScreen(
                         VaultKeyStatusRow(
                             label = "xKiro AI Chat & Text",
                             isConfigured = hasXkiroKey,
+                            usingBuildSecret = settings.aiConfig.usingBuildSecretKey,
                             detail = if (settings.aiConfig.modelId.isNotBlank()) settings.aiConfig.modelId else null
                         )
                         VaultKeyStatusRow(
                             label = "AI Image Generator",
                             isConfigured = hasImageKey,
+                            usingBuildSecret = settings.imageConfig.usingBuildSecretKey,
                             detail = settings.imageConfig.modelId.ifBlank { SettingsDataStore.DEFAULT_IMAGE_MODEL_ID }
                         )
                         VaultKeyStatusRow(
                             label = "Background Remover",
                             isConfigured = hasBgKey,
+                            usingBuildSecret = false,
                             detail = null
                         )
                     }
@@ -856,7 +874,7 @@ fun SettingsScreen(
                             Column {
                                 Text("Dark Theme", style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "Warm charcoal dark mode (default) • Toggle off for warm parchment",
+                                    "Warm parchment light mode (default) • Toggle on for warm charcoal",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -914,17 +932,20 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    if (onOpenLocalModels != null) {
+                    if (onOpenMemory != null) {
                         OutlinedButton(
-                            onClick = onOpenLocalModels,
+                            onClick = onOpenMemory,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("settings_open_local_models"),
+                                .testTag("settings_open_ai_memory"),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Outlined.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Psychology, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("On-Device Local AI Models (LiteRT-LM)")
+                            Text(
+                                if (memoryCount > 0) "Manage AI Memory ($memoryCount saved)"
+                                else "Manage AI Memory"
+                            )
                         }
                     }
                     if (onOpenWhatsNew != null) {
@@ -1114,6 +1135,7 @@ private fun PrivacyToggleRow(
 private fun VaultKeyStatusRow(
     label: String,
     isConfigured: Boolean,
+    usingBuildSecret: Boolean = false,
     detail: String?
 ) {
     Surface(
@@ -1143,13 +1165,16 @@ private fun VaultKeyStatusRow(
                     )
                 }
             }
-            EncryptedBadge(active = isConfigured)
+            EncryptedBadge(active = isConfigured, usingBuildSecret = usingBuildSecret)
         }
     }
 }
 
 @Composable
-private fun EncryptedBadge(active: Boolean) {
+private fun EncryptedBadge(
+    active: Boolean,
+    usingBuildSecret: Boolean = false
+) {
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = if (active) SuccessGreenSoft else MaterialTheme.colorScheme.surfaceVariant
@@ -1166,7 +1191,11 @@ private fun EncryptedBadge(active: Boolean) {
                 modifier = Modifier.size(13.dp)
             )
             Text(
-                text = if (active) "Hidden • Active" else "Not Set",
+                text = when {
+                    !active -> "Not Set"
+                    usingBuildSecret -> "Build Secret • Active"
+                    else -> "Encrypted • Active"
+                },
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = if (active) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -14,11 +14,12 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.FilterVintage
 import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.Summarize
@@ -110,14 +111,33 @@ object ChatInlineMediaCodec {
 object SlashCommandCatalog {
     val commands: List<SlashCommandSpec> = listOf(
         SlashCommandSpec(
-            command = "/models",
-            aliases = listOf("/local-ai", "/offline-ai"),
-            title = "Local AI Models (Offline)",
-            description = "Install, import & switch 100% offline LiteRT-LM models in chat",
-            usageHint = "/models",
+            command = "/remember",
+            aliases = listOf("/save-memory"),
+            title = "Save to AI Memory",
+            description = "Store a fact or preference so AI remembers it in every chat",
+            usageHint = "/remember My name is Balu and I prefer Telugu + Kotlin",
+            kind = SlashExecutionKind.INLINE_CHAT_UTILITY,
+            requiresArgument = true,
+            icon = Icons.Outlined.Psychology
+        ),
+        SlashCommandSpec(
+            command = "/memories",
+            aliases = listOf("/memory", "/mem"),
+            title = "AI Memory Vault",
+            description = "View, pin, pause, or delete remembered user memories",
+            usageHint = "/memories",
             kind = SlashExecutionKind.INLINE_CHAT_UTILITY,
             requiresArgument = false,
-            icon = Icons.Outlined.Memory
+            icon = Icons.Outlined.Psychology
+        ),
+        SlashCommandSpec(
+            command = "/forget",
+            title = "Forget Memory",
+            description = "Remove saved AI memories matching a keyword",
+            usageHint = "/forget coffee",
+            kind = SlashExecutionKind.INLINE_CHAT_UTILITY,
+            requiresArgument = true,
+            icon = Icons.Outlined.DeleteOutline
         ),
         SlashCommandSpec(
             command = "/image",

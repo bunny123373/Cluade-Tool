@@ -137,7 +137,7 @@ dependencies {
   // implementation(libs.logging.interceptor)
   implementation(libs.mlkit.barcode.scanning)
   implementation(libs.mlkit.text.recognition)
-  implementation(libs.google.ai.edge.litertlm)
+  // implementation(libs.google.ai.edge.litertlm)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   // implementation(libs.play.services.location)

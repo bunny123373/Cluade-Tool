@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -49,28 +49,28 @@ object ReleaseChangelog {
 
     val highlights: List<ReleaseHighlight> = listOf(
         ReleaseHighlight(
-            title = "On-Device Local LLM Models",
-            description = "Download or import open .litertlm models (SmolLM, Qwen2.5, Gemma) and chat 100% offline with GPU/CPU streaming via /models.",
-            badge = "OFFLINE AI",
-            icon = Icons.Outlined.Memory
+            title = "Persistent AI Memory",
+            description = "Balu AI automatically remembers your facts, preferences & past context across chats. Manage anytime with /memories or /remember.",
+            badge = "AI MEMORY",
+            icon = Icons.Outlined.Psychology
         ),
         ReleaseHighlight(
-            title = "Claude Code Floating Chatbar",
-            description = "Unified dark-charcoal composer with monospace > prompt, inline +, / commands, model selector, and terracotta send/stop control.",
-            badge = "CHAT UI",
+            title = "Image Preparing & Reply Animations",
+            description = "Fluid Claude-style shimmer & scan-beam canvas while generating artwork, plus animated spark thinking waves and live streaming cursor.",
+            badge = "MOTION UI",
+            icon = Icons.Outlined.Brush
+        ),
+        ReleaseHighlight(
+            title = "Claude Code Slide-Out Sidebar & Light Mode",
+            description = "Warm parchment Light Mode default with spring-animated slide-out navigation sidebar and instant recent-chat switching.",
+            badge = "WORKSPACE",
             icon = Icons.Outlined.Terminal
         ),
         ReleaseHighlight(
-            title = "Dark Charcoal & Terracotta Spark Icon",
-            description = "Fresh Material You adaptive launcher icon with warm terracotta spark emblem across all launcher shapes.",
-            badge = "NEW ICON",
+            title = "Streamlined Cloud AI & Fast Release Builds",
+            description = "Leaner APK with xKiro streaming, SenseNova U1.5 Lite imaging, encrypted API key vault, and offline image/audio/PDF/QR utilities.",
+            badge = "FAST APK",
             icon = Icons.Outlined.AutoAwesome
-        ),
-        ReleaseHighlight(
-            title = "Zero-Jump In-Chat Tools & Home Polish",
-            description = "Every slash tool (/image, /seo, /thumbnail, /ocr, /gallery, /backup) runs directly inside AI Chat, plus a quick > command bar on Home.",
-            badge = "WORKFLOW",
-            icon = Icons.Outlined.Tune
         )
     )
 }
@@ -78,7 +78,7 @@ object ReleaseChangelog {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WhatsNewSheet(
-    onTryLocalModels: () -> Unit,
+    onOpenMemory: () -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -132,7 +132,7 @@ fun WhatsNewSheet(
                         }
                     }
                     Text(
-                        text = "Balu AI Tools • Local + Cloud Creator Studio",
+                        text = "Balu AI Tools • Persistent Memory & Motion Studio",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -203,16 +203,16 @@ fun WhatsNewSheet(
                 OutlinedButton(
                     onClick = {
                         onDismiss()
-                        onTryLocalModels()
+                        onOpenMemory()
                     },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("whats_new_try_local_models")
+                        .testTag("whats_new_open_ai_memory")
                 ) {
-                    Icon(Icons.Outlined.Memory, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.Psychology, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Local Models")
+                    Text("AI Memory")
                 }
                 Button(
                     onClick = onDismiss,

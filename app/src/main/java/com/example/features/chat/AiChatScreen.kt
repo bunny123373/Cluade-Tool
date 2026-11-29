@@ -47,9 +47,9 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Stop
@@ -109,18 +109,22 @@ import com.example.data.SettingsRepository
 import com.example.data.VaultRepository
 import com.example.database.ChatConversationEntity
 import com.example.database.ChatMessageEntity
-import com.example.domain.ChatEngineMode
 import com.example.features.backup.LocalBackupEngine
 import com.example.features.backup.MarkdownExporter
-import com.example.features.localai.ChatInlineLocalModelsSheet
-import com.example.features.localai.LocalModelManager
+import com.example.features.memory.AiMemorySheet
 import com.example.features.offline.console.LocalCommandEngine
 import com.example.features.offline.watermark.ImageFilterPreset
 import com.example.features.offline.watermark.OfflineWatermarkEngine
 import com.example.features.offline.watermark.WatermarkAnchor
 import com.example.features.whatsnew.WhatsNewSheet
 import com.example.navigation.ClaudeSidebarMenuButton
+import com.example.ui.components.ClaudeAnimatedImageReveal
+import com.example.ui.components.ClaudeAnimatedReplyContainer
 import com.example.ui.components.ClaudeCodeSparkMark
+import com.example.ui.components.ClaudeImagePreparingCard
+import com.example.ui.components.ClaudeMemorySavedBanner
+import com.example.ui.components.ClaudeStreamingCaret
+import com.example.ui.components.ClaudeThinkingIndicator
 import com.example.ui.components.ErrorBanner
 import com.example.ui.components.MarkdownContent
 import com.example.ui.components.ProviderSetupCard
@@ -128,7 +132,6 @@ import com.example.ui.components.SaasBrandMonogram
 import com.example.ui.components.SaasCard
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.SerifDisplayFontFamily
-import com.example.ui.theme.SuccessGreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -145,8 +148,8 @@ fun AiChatScreen(
     vaultRepository: VaultRepository? = null,
     generatedImageRepository: GeneratedImageRepository? = null,
     backupEngine: LocalBackupEngine? = null,
-    localModelManager: LocalModelManager? = null,
     settingsRepository: SettingsRepository? = null,
+    onOpenMemory: (() -> Unit)? = null,
     onOpenWhatsNew: (() -> Unit)? = null,
     onSaveToNotes: ((title: String, content: String, tag: String) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -159,28 +162,14 @@ fun AiChatScreen(
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val cachedModels by viewModel.cachedModels.collectAsStateWithLifecycle()
-    val installedLocalModels by viewModel.installedLocalModels.collectAsStateWithLifecycle()
+    val memories by viewModel.memories.collectAsStateWithLifecycle()
     val draftPrompt by viewModel.draftPrompt.collectAsStateWithLifecycle()
 
-    val isLocalMode = settings.chatEngineMode == ChatEngineMode.LOCAL_LITERT
-    val activeLocalModel = remember(installedLocalModels, settings.activeLocalModelId) {
-        installedLocalModels.firstOrNull { it.id == settings.activeLocalModelId }
-            ?: installedLocalModels.firstOrNull()
+    val activeMemoryCount = remember(memories) { memories.count { it.isActive } }
+    val headerEngineLabel = remember(settings.aiConfig.modelId) {
+        "xkiro • ${settings.aiConfig.modelId.ifBlank { "select model" }}"
     }
-    val headerEngineLabel = remember(isLocalMode, activeLocalModel, settings.aiConfig.modelId) {
-        if (isLocalMode) {
-            "local • ${activeLocalModel?.displayName ?: "install model"}"
-        } else {
-            "xkiro • ${settings.aiConfig.modelId.ifBlank { "select model" }}"
-        }
-    }
-    val chatBarModelLabel = remember(isLocalMode, activeLocalModel, settings.aiConfig.modelId) {
-        if (isLocalMode) {
-            activeLocalModel?.displayName ?: "local model"
-        } else {
-            settings.aiConfig.modelId
-        }
-    }
+    val chatBarModelLabel = settings.aiConfig.modelId
 
     var inputText by rememberSaveable { mutableStateOf("") }
     var showConversationsSheet by remember { mutableStateOf(false) }
@@ -197,7 +186,7 @@ fun AiChatScreen(
     var showInlineGallerySheet by remember { mutableStateOf(false) }
     var inlineThumbnailSeed by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var showInlineBackupSheet by remember { mutableStateOf(false) }
-    var showInlineLocalModelsSheet by remember { mutableStateOf(false) }
+    var showInlineMemorySheet by remember { mutableStateOf(false) }
     var showInlineWhatsNewSheet by remember { mutableStateOf(false) }
     var pendingWatermarkText by remember { mutableStateOf("© Balu AI Tools") }
 
@@ -608,8 +597,29 @@ fun AiChatScreen(
                     }
                     SlashExecutionKind.INLINE_CHAT_UTILITY -> {
                         when (spec.command) {
-                            "/models" -> {
-                                showInlineLocalModelsSheet = true
+                            "/remember" -> {
+                                if (arg.isBlank()) {
+                                    inputText = "/remember "
+                                    Toast.makeText(
+                                        context,
+                                        "Type a fact to remember (e.g. /remember My name is Balu)",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    viewModel.rememberMemoryCommand(raw, arg)
+                                }
+                            }
+                            "/memories" -> {
+                                if (onOpenMemory != null) onOpenMemory()
+                                else showInlineMemorySheet = true
+                            }
+                            "/forget" -> {
+                                if (arg.isBlank()) {
+                                    if (onOpenMemory != null) onOpenMemory()
+                                    else showInlineMemorySheet = true
+                                } else {
+                                    viewModel.forgetMemoryCommand(raw, arg)
+                                }
                             }
                             "/whatsnew" -> {
                                 if (onOpenWhatsNew != null) {
@@ -726,19 +736,10 @@ fun AiChatScreen(
                                 )
                             }
                             Surface(
-                                onClick = {
-                                    if (isLocalMode && localModelManager != null) {
-                                        showInlineLocalModelsSheet = true
-                                    } else {
-                                        showModelDialog = true
-                                    }
-                                },
+                                onClick = { showModelDialog = true },
                                 shape = RoundedCornerShape(6.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isLocalMode) SuccessGreen.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline
-                                ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                 modifier = Modifier
                                     .padding(top = 3.dp)
                                     .testTag("chat_model_selector_chip")
@@ -748,25 +749,17 @@ fun AiChatScreen(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
-                                    if (isLocalMode) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(SuccessGreen)
-                                        )
-                                    }
                                     Text(
                                         text = headerEngineLabel,
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                        color = if (isLocalMode) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Icon(
                                         imageVector = Icons.Rounded.KeyboardArrowDown,
                                         contentDescription = "Select model",
-                                        tint = if (isLocalMode) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
@@ -775,6 +768,24 @@ fun AiChatScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                if (onOpenMemory != null) onOpenMemory()
+                                else showInlineMemorySheet = true
+                            },
+                            modifier = Modifier.testTag("chat_memory_header_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Psychology,
+                                contentDescription = "AI Memory",
+                                tint = if (settings.aiMemoryEnabled && activeMemoryCount > 0) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                         IconButton(
                             onClick = { showConversationsSheet = true }
                         ) {
@@ -816,16 +827,15 @@ fun AiChatScreen(
                                         showModelDialog = true
                                     }
                                 )
-                                if (localModelManager != null) {
-                                    DropdownMenuItem(
-                                        text = { Text("Local AI Models (${installedLocalModels.size} Offline)") },
-                                        leadingIcon = { Icon(Icons.Outlined.Memory, contentDescription = null) },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            showInlineLocalModelsSheet = true
-                                        }
-                                    )
-                                }
+                                DropdownMenuItem(
+                                    text = { Text("AI Memory ($activeMemoryCount active)") },
+                                    leadingIcon = { Icon(Icons.Outlined.Psychology, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        if (onOpenMemory != null) onOpenMemory()
+                                        else showInlineMemorySheet = true
+                                    }
+                                )
                                 if (vaultRepository != null) {
                                     DropdownMenuItem(
                                         text = { Text("Prompt Templates (In-Chat)") },
@@ -915,6 +925,16 @@ fun AiChatScreen(
             }
         }
 
+        ClaudeMemorySavedBanner(
+            memoryText = uiState.lastSavedMemoryNotice,
+            onOpenMemory = {
+                viewModel.dismissSavedMemoryNotice()
+                if (onOpenMemory != null) onOpenMemory()
+                else showInlineMemorySheet = true
+            },
+            onDismiss = { viewModel.dismissSavedMemoryNotice() }
+        )
+
         // 2. Clean Flat SaaS Message Stream + Floating Slash Command Palette
         // Wrapping both in weight(1f) guarantees ClaudeCodeChatBar and its Send button
         // ALWAYS retain their full height and are never pushed off-screen when `/` opens.
@@ -931,11 +951,11 @@ fun AiChatScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                if (!isLocalMode && !settings.aiConfig.isConfigured) {
+                if (!settings.aiConfig.isConfigured) {
                     item {
                         ProviderSetupCard(
-                            title = "Configure xKiro API or Use Offline Local Models",
-                            message = "Add your xKiro API Key in Settings, or type /models to install a 100% offline LiteRT-LM model on your device.",
+                            title = "Configure xKiro API Key",
+                            message = "Add your xKiro API Key in Settings (Protected API Vault) or AI Studio Secrets as XKIRO_API_KEY to start chatting and generating images.",
                             onOpenSettings = onOpenSettings
                         )
                     }
@@ -965,13 +985,13 @@ fun AiChatScreen(
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
-                                    text = if (isLocalMode) {
-                                        "100% offline on-device • ${activeLocalModel?.displayName ?: "local litert-lm"}"
+                                    text = if (settings.aiMemoryEnabled && activeMemoryCount > 0) {
+                                        "మీకు నేను ఎలా సహాయం చేయగలను? • $activeMemoryCount saved memories active"
                                     } else {
-                                        "మీకు నేను ఎలా సహాయం చేయగలను? • xkiro + /models offline"
+                                        "మీకు నేను ఎలా సహాయం చేయగలను? • xkiro + persistent AI memory"
                                     },
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                    color = if (isLocalMode) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -979,9 +999,9 @@ fun AiChatScreen(
                             Spacer(modifier = Modifier.height(6.dp))
 
                             val starters = listOf(
-                                "/models" to "/models",
+                                "/remember My name is Balu" to "/remember",
                                 "/image Sunrise over Charminar" to "/image",
-                                "/seo Best offline Android apps" to "/seo",
+                                "/seo Best Android productivity apps" to "/seo",
                                 "/calc (45 * 12) + sqrt(144)" to "/calc"
                             )
                             starters.chunked(2).forEach { pair ->
@@ -1024,84 +1044,91 @@ fun AiChatScreen(
 
                 itemsIndexed(messages, key = { _, msg -> msg.id }) { _, message ->
                     val ttsKey = "chat_msg_${message.id}"
-                    SaasChatBubble(
-                        message = message,
-                        isSpeaking = speakingId == ttsKey,
-                        onToggleSpeak = {
-                            if (speakingId == ttsKey) {
-                                ttsController.stop()
-                            } else {
-                                ttsController.speak(message.content, utteranceId = ttsKey)
-                            }
-                        },
-                        onCopy = {
-                            FileShareHelper.copyToClipboard(context, "AI Response", message.content)
-                            Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                        },
-                        onSaveToNote = if (onSaveToNotes != null) {
-                            {
-                                val title = message.content.lineSequence()
-                                    .firstOrNull { it.isNotBlank() }
-                                    ?.replace("#", "")
-                                    ?.trim()
-                                    ?.take(48)
-                                    ?: "AI Chat Note"
-                                onSaveToNotes(title, message.content, "AI Chat")
-                                Toast.makeText(context, "Saved to Private Notes Vault", Toast.LENGTH_SHORT).show()
-                            }
-                        } else null,
-                        onUseAsThumbnail = if (generatedImageRepository != null) {
-                            {
-                                val media = ChatInlineMediaCodec.parse(message.content)
-                                if (media != null) {
-                                    inlineThumbnailSeed = media.title.ifBlank { "AI ARTWORK" }.take(48) to media.filePath
+                    ClaudeAnimatedReplyContainer(messageKey = message.id) {
+                        SaasChatBubble(
+                            message = message,
+                            isSpeaking = speakingId == ttsKey,
+                            onToggleSpeak = {
+                                if (speakingId == ttsKey) {
+                                    ttsController.stop()
                                 } else {
-                                    val headline = message.content.lineSequence()
+                                    ttsController.speak(message.content, utteranceId = ttsKey)
+                                }
+                            },
+                            onCopy = {
+                                FileShareHelper.copyToClipboard(context, "AI Response", message.content)
+                                Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                            },
+                            onSaveToNote = if (onSaveToNotes != null) {
+                                {
+                                    val title = message.content.lineSequence()
                                         .firstOrNull { it.isNotBlank() }
                                         ?.replace("#", "")
-                                        ?.replace("*", "")
                                         ?.trim()
-                                        ?.take(56)
-                                        ?: "TOP AI TIPS"
-                                    inlineThumbnailSeed = headline to null
+                                        ?.take(48)
+                                        ?: "AI Chat Note"
+                                    onSaveToNotes(title, message.content, "AI Chat")
+                                    Toast.makeText(context, "Saved to Private Notes Vault", Toast.LENGTH_SHORT).show()
                                 }
-                            }
-                        } else null,
-                        onSaveInlineMedia = { file ->
-                            scope.launch {
-                                val ok = withContext(Dispatchers.IO) {
-                                    FileShareHelper.saveImageToGallery(
+                            } else null,
+                            onUseAsThumbnail = if (generatedImageRepository != null) {
+                                {
+                                    val media = ChatInlineMediaCodec.parse(message.content)
+                                    if (media != null) {
+                                        inlineThumbnailSeed = media.title.ifBlank { "AI ARTWORK" }.take(48) to media.filePath
+                                    } else {
+                                        val headline = message.content.lineSequence()
+                                            .firstOrNull { it.isNotBlank() }
+                                            ?.replace("#", "")
+                                            ?.replace("*", "")
+                                            ?.trim()
+                                            ?.take(56)
+                                            ?: "TOP AI TIPS"
+                                        inlineThumbnailSeed = headline to null
+                                    }
+                                }
+                            } else null,
+                            onSaveInlineMedia = { file ->
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        FileShareHelper.saveImageToGallery(
+                                            context = context,
+                                            sourceFile = file,
+                                            displayName = "BaluAI_${System.currentTimeMillis()}.png",
+                                            mimeType = "image/png"
+                                        ).isSuccess
+                                    }
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) "Saved to Pictures/BaluAITools" else "Could not save image",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            onShareInlineMedia = { file ->
+                                if (file.exists()) {
+                                    FileShareHelper.shareFile(
                                         context = context,
-                                        sourceFile = file,
-                                        displayName = "BaluAI_${System.currentTimeMillis()}.png",
-                                        mimeType = "image/png"
-                                    ).isSuccess
+                                        file = file,
+                                        mimeType = "image/png",
+                                        chooserTitle = "Share Image"
+                                    )
                                 }
-                                Toast.makeText(
-                                    context,
-                                    if (ok) "Saved to Pictures/BaluAITools" else "Could not save image",
-                                    Toast.LENGTH_SHORT
-                                ).show()
                             }
-                        },
-                        onShareInlineMedia = { file ->
-                            if (file.exists()) {
-                                FileShareHelper.shareFile(
-                                    context = context,
-                                    file = file,
-                                    mimeType = "image/png",
-                                    chooserTitle = "Share Image"
-                                )
-                            }
-                        }
-                    )
+                        )
+                    }
                 }
 
                 if (uiState.isStreaming) {
                     item(key = "streaming_bubble") {
                         SaasStreamingBubble(
                             text = uiState.streamingBuffer,
-                            statusLabel = uiState.inlineStatusMessage
+                            statusLabel = uiState.inlineStatusMessage,
+                            isGeneratingImage = uiState.isGeneratingImage,
+                            imagePrompt = uiState.generatingImagePrompt,
+                            imageAspect = uiState.generatingImageAspect,
+                            imageModel = uiState.generatingImageModel,
+                            recalledMemoryCount = uiState.recalledMemoryCount
                         )
                     }
                 }
@@ -1154,7 +1181,8 @@ fun AiChatScreen(
             isVoiceListening = isVoiceListening,
             voiceLocale = voiceLocale,
             modelId = chatBarModelLabel,
-            isLocalMode = isLocalMode,
+            activeMemoryCount = activeMemoryCount,
+            aiMemoryEnabled = settings.aiMemoryEnabled,
             attachmentDraft = uiState.attachmentDraft,
             readyAttachment = readyAttachment,
             hasAssistantContent = !lastAssistantContent.isNullOrBlank(),
@@ -1322,32 +1350,9 @@ fun AiChatScreen(
         }
         AlertDialog(
             onDismissRequest = { showModelDialog = false },
-            title = { Text("Select AI Engine & Model") },
+            title = { Text("Select Cloud AI Model") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (localModelManager != null) {
-                        OutlinedButton(
-                            onClick = {
-                                showModelDialog = false
-                                showInlineLocalModelsSheet = true
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("model_dialog_open_local_models")
-                        ) {
-                            Icon(Icons.Outlined.Memory, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                if (installedLocalModels.isNotEmpty()) {
-                                    "On-Device Local Models (${installedLocalModels.size} installed)"
-                                } else {
-                                    "Install On-Device Local Model (Offline)"
-                                }
-                            )
-                        }
-                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
-                    }
                     OutlinedTextField(
                         value = manualModel,
                         onValueChange = { manualModel = it },
@@ -1385,7 +1390,7 @@ fun AiChatScreen(
                         viewModel.selectModel(manualModel)
                         showModelDialog = false
                     }
-                ) { Text("Use Cloud Model") }
+                ) { Text("Use Model") }
             },
             dismissButton = {
                 TextButton(onClick = { showModelDialog = false }) { Text("Cancel") }
@@ -1495,20 +1500,30 @@ fun AiChatScreen(
         )
     }
 
-    if (showInlineLocalModelsSheet && localModelManager != null && settingsRepository != null) {
-        ChatInlineLocalModelsSheet(
-            localModelManager = localModelManager,
-            settingsRepository = settingsRepository,
-            settings = settings,
-            onDismiss = { showInlineLocalModelsSheet = false }
+    if (showInlineMemorySheet) {
+        AiMemorySheet(
+            memories = memories,
+            memoryEnabled = settings.aiMemoryEnabled,
+            onToggleMemoryEnabled = { enabled ->
+                settingsRepository?.let { repo ->
+                    scope.launch { repo.setAiMemoryEnabled(enabled) }
+                }
+            },
+            onAddMemory = { content, category -> viewModel.addMemory(content, category) },
+            onTogglePinned = { id, pinned -> viewModel.toggleMemoryPinned(id, pinned) },
+            onToggleActive = { id, active -> viewModel.toggleMemoryActive(id, active) },
+            onDeleteMemory = { id -> viewModel.deleteMemory(id) },
+            onClearAll = { viewModel.clearAllMemories() },
+            onDismiss = { showInlineMemorySheet = false }
         )
     }
 
     if (showInlineWhatsNewSheet) {
         WhatsNewSheet(
-            onTryLocalModels = {
+            onOpenMemory = {
                 showInlineWhatsNewSheet = false
-                showInlineLocalModelsSheet = true
+                if (onOpenMemory != null) onOpenMemory()
+                else showInlineMemorySheet = true
             },
             onDismiss = { showInlineWhatsNewSheet = false }
         )
@@ -1614,16 +1629,12 @@ private fun SaasChatBubble(
                     if (inlineMedia != null) {
                         val mediaFile = File(inlineMedia.filePath)
                         if (mediaFile.exists()) {
-                            AsyncImage(
-                                model = mediaFile,
+                            ClaudeAnimatedImageReveal(
+                                file = mediaFile,
                                 contentDescription = inlineMedia.title.ifBlank { "Generated image" },
+                                aspectRatio = 1.25f,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1.25f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .testTag("chat_inline_media_${message.id}")
+                                modifier = Modifier.testTag("chat_inline_media_${message.id}")
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                         }
@@ -1775,7 +1786,12 @@ private fun SaasChatBubble(
 @Composable
 private fun SaasStreamingBubble(
     text: String,
-    statusLabel: String? = null
+    statusLabel: String? = null,
+    isGeneratingImage: Boolean = false,
+    imagePrompt: String? = null,
+    imageAspect: String = "1:1",
+    imageModel: String = "SenseNova-U1.5-Lite",
+    recalledMemoryCount: Int = 0
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1784,31 +1800,31 @@ private fun SaasStreamingBubble(
     ) {
         FlatAiAvatar(modifier = Modifier.padding(top = 2.dp))
         Spacer(modifier = Modifier.width(10.dp))
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-            modifier = Modifier.widthIn(max = 310.dp)
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                if (text.isBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(15.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
+        if (isGeneratingImage) {
+            ClaudeImagePreparingCard(
+                prompt = imagePrompt.orEmpty(),
+                aspectRatio = imageAspect,
+                modelId = imageModel,
+                statusText = statusLabel,
+                modifier = Modifier.widthIn(max = 310.dp)
+            )
+        } else {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                modifier = Modifier.widthIn(max = 310.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    if (text.isBlank()) {
+                        ClaudeThinkingIndicator(
+                            statusText = statusLabel,
+                            recalledMemoryCount = recalledMemoryCount
                         )
-                        Text(
-                            text = statusLabel?.takeIf { it.isNotBlank() } ?: "Thinking…",
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    } else {
+                        MarkdownContent(text = text)
+                        ClaudeStreamingCaret()
                     }
-                } else {
-                    MarkdownContent(text = text)
                 }
             }
         }

@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Balu AI Tools</string>
+    <string name="developer_name">Balu Jeswanth</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_ai_tools">AI Tools</string>
+    <string name="nav_ai_chat">AI Chat</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+    <string name="search_tools_placeholder">Search AI &amp; offline tools…</string>
+    <string name="error_api_key_missing">Please configure your API key in Settings to use online AI features.</string>
+    <string name="error_network_unavailable">No internet connection. Offline tools remain fully available.</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_share">Share</string>
+    <string name="action_save">Save</string>
+    <string name="action_generate">Generate</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_open_settings">Open Settings</string>
+</resources>

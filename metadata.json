@@ -1,0 +1,6 @@
+{
+  "name": "Balu AI Tools",
+  "description": "Local-first native Android AI suite by Balu Jeswanth featuring xKiro AI Chat, Telugu and English AI creator tools, configurable AI image and background tools, and offline Image, Audio, PDF, and QR utilities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

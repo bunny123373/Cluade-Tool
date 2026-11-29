@@ -1,5 +1,7 @@
 package com.example.navigation
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.material.icons.Icons
@@ -39,7 +42,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +57,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.BuildConfig
+import com.example.R
 import com.example.core.AppContainer
 import com.example.core.LocalAppCopy
 import com.example.domain.AppSettings
@@ -112,7 +118,8 @@ private data class NavTabItem(
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
-    val testTag: String
+    val testTag: String,
+    @DrawableRes val customIconRes: Int? = null
 )
 
 @Composable
@@ -165,7 +172,14 @@ fun BaluAiToolsRoot(
     val navTabs = listOf(
         NavTabItem(AppRoutes.TAB_HOME, copy.navHome, Icons.Rounded.Home, Icons.Outlined.Home, "nav_home"),
         NavTabItem(AppRoutes.TAB_TOOLS, copy.navTools, Icons.Rounded.Explore, Icons.Outlined.Explore, "nav_tools"),
-        NavTabItem(AppRoutes.TAB_CHAT, copy.navChat, Icons.Rounded.Sms, Icons.Outlined.Sms, "nav_chat"),
+        NavTabItem(
+            route = AppRoutes.TAB_CHAT,
+            label = copy.navChat,
+            selectedIcon = Icons.Rounded.Sms,
+            unselectedIcon = Icons.Outlined.Sms,
+            testTag = "nav_chat",
+            customIconRes = R.drawable.ic_nav_ai_chat
+        ),
         NavTabItem(AppRoutes.TAB_HISTORY, copy.navHistory, Icons.Rounded.History, Icons.Outlined.History, "nav_history"),
         NavTabItem(AppRoutes.TAB_SETTINGS, copy.navSettings, Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
     )
@@ -233,10 +247,20 @@ fun BaluAiToolsRoot(
                             selected = selected,
                             onClick = { navigateToTab(tab.route) },
                             icon = {
-                                Icon(
-                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = tab.label
-                                )
+                                if (tab.customIconRes != null) {
+                                    Image(
+                                        painter = painterResource(id = tab.customIconRes),
+                                        contentDescription = tab.label,
+                                        contentScale = ContentScale.Fit,
+                                        alpha = if (selected) 1f else 0.72f,
+                                        modifier = Modifier.size(width = 28.dp, height = 20.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.label
+                                    )
+                                }
                             },
                             label = {
                                 Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -269,10 +293,20 @@ fun BaluAiToolsRoot(
                                         selected = selected,
                                         onClick = { navigateToTab(tab.route) },
                                         icon = {
-                                            Icon(
-                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tab.label
-                                            )
+                                            if (tab.customIconRes != null) {
+                                                Image(
+                                                    painter = painterResource(id = tab.customIconRes),
+                                                    contentDescription = tab.label,
+                                                    contentScale = ContentScale.Fit,
+                                                    alpha = if (selected) 1f else 0.72f,
+                                                    modifier = Modifier.size(width = 28.dp, height = 20.dp)
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                    contentDescription = tab.label
+                                                )
+                                            }
                                         },
                                         label = {
                                             Text(

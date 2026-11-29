@@ -1,9 +1,24 @@
 package com.example.navigation
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +44,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,11 +52,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +77,8 @@ import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.SerifDisplayFontFamily
 import com.example.ui.theme.SuccessGreen
 
+internal val CLAUDE_SIDEBAR_WIDTH = 292.dp
+
 internal data class SidebarNavItem(
     val route: String,
     val label: String,
@@ -63,6 +88,58 @@ internal data class SidebarNavItem(
     @DrawableRes val customIconRes: Int? = null,
     val badgeText: String? = null
 )
+
+/**
+ * Unified 48.dp touch-target sidebar trigger button styled for Claude Code Light & Dark themes.
+ * Uses [surface] over parchment canvas headers, or [surfaceContainerLow] when placed on a white
+ * [surface] top bar (such as AI Chat) so hairline contrast remains crisp in Light Mode.
+ */
+@Composable
+fun ClaudeSidebarMenuButton(
+    onClick: () -> Unit,
+    isSurfaceHeader: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val buttonScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.65f,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "sidebar_menu_button_scale"
+    )
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(10.dp),
+        color = if (isSurfaceHeader) {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 0.dp,
+        modifier = modifier
+            .size(48.dp)
+            .graphicsLayer {
+                scaleX = buttonScale
+                scaleY = buttonScale
+            }
+            .testTag("open_sidebar_button")
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Rounded.Menu,
+                contentDescription = "Open sidebar",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+    }
+}
 
 @Composable
 internal fun ClaudeCodeSidebarContent(
@@ -74,6 +151,7 @@ internal fun ClaudeCodeSidebarContent(
     darkTheme: Boolean,
     uiLanguage: UiLanguage,
     showCloseButton: Boolean,
+    drawerOpenFraction: Float = 1f,
     onClose: () -> Unit,
     onNewChat: () -> Unit,
     onSelectNavRoute: (String) -> Unit,
@@ -84,11 +162,35 @@ internal fun ClaudeCodeSidebarContent(
     onOpenWhatsNew: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val visualProgress = drawerOpenFraction.coerceIn(0f, 1f)
+    val springProgress = drawerOpenFraction.coerceIn(0f, 1.06f)
+    val density = LocalDensity.current
+    val contentSlidePx = with(density) { 18.dp.toPx() }
+    val drawerShape = if (showCloseButton) {
+        RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)
+    } else {
+        RectangleShape
+    }
+
+    val containerColor by animateColorAsState(
+        targetValue = MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "sidebar_container_color"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = MaterialTheme.colorScheme.outline,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "sidebar_border_color"
+    )
+
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = drawerShape,
+        color = containerColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = if (showCloseButton) (8f * visualProgress).dp else 0.dp,
         modifier = modifier
-            .width(292.dp)
+            .width(CLAUDE_SIDEBAR_WIDTH)
             .fillMaxHeight()
             .testTag("claude_code_sidebar")
     ) {
@@ -97,6 +199,16 @@ internal fun ClaudeCodeSidebarContent(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .graphicsLayer {
+                        if (showCloseButton) {
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            translationX = -(1f - springProgress) * contentSlidePx
+                            val scale = (0.965f + (0.035f * springProgress)).coerceIn(0.95f, 1.015f)
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = (0.5f + (0.5f * visualProgress)).coerceIn(0f, 1f)
+                        }
+                    }
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
@@ -190,7 +302,7 @@ internal fun ClaudeCodeSidebarContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
@@ -264,7 +376,7 @@ internal fun ClaudeCodeSidebarContent(
                         item(key = "recents_divider") {
                             HorizontalDivider(
                                 thickness = 1.dp,
-                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.75f),
+                                color = borderColor.copy(alpha = 0.8f),
                                 modifier = Modifier.padding(vertical = 10.dp)
                             )
                             Text(
@@ -282,58 +394,19 @@ internal fun ClaudeCodeSidebarContent(
 
                         items(recentConversations.take(6), key = { "recent_${it.id}" }) { conv ->
                             val isActive = currentRoute == AppRoutes.TAB_CHAT && activeConversationId == conv.id
-                            Surface(
-                                onClick = { onSelectConversation(conv.id) },
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (isActive) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                                } else {
-                                    Color.Transparent
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("sidebar_recent_chat_${conv.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ChatBubbleOutline,
-                                        contentDescription = null,
-                                        tint = if (isActive) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = conv.title.ifBlank { "Untitled Chat" },
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal
-                                        ),
-                                        color = if (isActive) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
+                            SidebarRecentChatRow(
+                                title = conv.title.ifBlank { "Untitled Chat" },
+                                isActive = isActive,
+                                testTagName = "sidebar_recent_chat_${conv.id}",
+                                onClick = { onSelectConversation(conv.id) }
+                            )
                         }
                     }
                 }
 
                 HorizontalDivider(
                     thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = borderColor,
                     modifier = Modifier.padding(vertical = 10.dp)
                 )
 
@@ -345,41 +418,53 @@ internal fun ClaudeCodeSidebarContent(
                 ) {
                     Surface(
                         onClick = onToggleTheme,
-                        shape = RoundedCornerShape(9.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        border = BorderStroke(1.dp, borderColor),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("sidebar_theme_toggle")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = if (darkTheme) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
-                                contentDescription = "Toggle Light or Dark mode",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (darkTheme) "Dark" else "Light",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = MonoFontFamily,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        AnimatedContent(
+                            targetState = darkTheme,
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + slideInVertically(tween(180)) { height ->
+                                    if (targetState) height / 3 else -height / 3
+                                }) togetherWith (fadeOut(tween(140)) + slideOutVertically(tween(140)) { height ->
+                                    if (targetState) -height / 3 else height / 3
+                                })
+                            },
+                            label = "sidebar_theme_label"
+                        ) { isDark ->
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isDark) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+                                    contentDescription = "Toggle Light or Dark mode",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isDark) "Dark" else "Light",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = MonoFontFamily,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
 
                     Surface(
                         onClick = onToggleLanguage,
-                        shape = RoundedCornerShape(9.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        border = BorderStroke(1.dp, borderColor),
                         modifier = Modifier.testTag("sidebar_language_toggle")
                     ) {
                         Text(
@@ -389,20 +474,20 @@ internal fun ClaudeCodeSidebarContent(
                                 fontWeight = FontWeight.SemiBold
                             ),
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                         )
                     }
 
                     Surface(
                         onClick = onOpenWhatsNew,
-                        shape = RoundedCornerShape(9.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        border = BorderStroke(1.dp, borderColor),
                         modifier = Modifier.testTag("sidebar_whats_new_button")
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(9.dp)
+                            modifier = Modifier.padding(10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.NewReleases,
@@ -420,7 +505,82 @@ internal fun ClaudeCodeSidebarContent(
                 modifier = Modifier
                     .width(1.dp)
                     .fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.outline)
+                    .background(borderColor)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SidebarRecentChatRow(
+    title: String,
+    isActive: Boolean,
+    testTagName: String,
+    onClick: () -> Unit
+) {
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "recent_chat_bg"
+    )
+    val rowBorder by animateColorAsState(
+        targetValue = if (isActive) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "recent_chat_border"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isActive) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "recent_chat_fg"
+    )
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(9.dp),
+        color = bgColor,
+        border = if (isActive) BorderStroke(1.dp, rowBorder) else null,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTagName)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ChatBubbleOutline,
+                contentDescription = null,
+                tint = if (isActive) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal
+                ),
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -437,15 +597,62 @@ private fun SidebarRowItem(
     badgeText: String? = null,
     badgeIsAccent: Boolean = false
 ) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+        label = "sidebar_row_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+        label = "sidebar_row_border"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+        label = "sidebar_row_icon"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+        label = "sidebar_row_text"
+    )
+    val accentBarHeight by animateDpAsState(
+        targetValue = if (selected) 18.dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "sidebar_accent_bar"
+    )
+    val customIconAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.78f,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "sidebar_custom_icon_alpha"
+    )
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        border = if (selected) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-        } else {
-            null
-        },
+        color = bgColor,
+        border = if (selected) BorderStroke(1.dp, borderColor) else null,
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTagName)
@@ -453,27 +660,32 @@ private fun SidebarRowItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 11.dp),
+                .padding(start = 6.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
+            // Animated Claude Code terracotta active rail indicator
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(accentBarHeight)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+
             if (customIconRes != null) {
                 Image(
                     painter = painterResource(id = customIconRes),
                     contentDescription = label,
                     contentScale = ContentScale.Fit,
-                    alpha = if (selected) 1f else 0.8f,
+                    alpha = customIconAlpha,
                     modifier = Modifier.size(width = 24.dp, height = 17.dp)
                 )
             } else {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    tint = iconTint,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -483,11 +695,7 @@ private fun SidebarRowItem(
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                 ),
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                color = textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)

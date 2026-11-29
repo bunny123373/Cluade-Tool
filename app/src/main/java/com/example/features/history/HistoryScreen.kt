@@ -63,6 +63,7 @@ import com.example.core.LocalAppCopy
 import com.example.data.ChatRepository
 import com.example.data.HistoryRepository
 import com.example.database.ToolHistoryEntity
+import com.example.navigation.ClaudeSidebarMenuButton
 import com.example.ui.components.ChipSelectorRow
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MarkdownContent
@@ -135,25 +136,7 @@ fun HistoryScreen(
                     modifier = Modifier.weight(1f)
                 ) {
                     if (onOpenSidebar != null) {
-                        Surface(
-                            onClick = onOpenSidebar,
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            shadowElevation = 0.dp,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("open_sidebar_button")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Menu,
-                                    contentDescription = "Open sidebar",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        }
+                        ClaudeSidebarMenuButton(onClick = onOpenSidebar)
                     }
                     Column {
                         Text(

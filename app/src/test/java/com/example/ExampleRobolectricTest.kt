@@ -168,6 +168,7 @@ class ExampleRobolectricTest {
         assertEquals(0, flags and android.view.WindowManager.LayoutParams.FLAG_SECURE)
         assertFalse(activity.isFinishing)
         controller.pause().stop().destroy()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
 
     @Test

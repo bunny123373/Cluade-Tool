@@ -119,6 +119,7 @@ import com.example.features.offline.watermark.ImageFilterPreset
 import com.example.features.offline.watermark.OfflineWatermarkEngine
 import com.example.features.offline.watermark.WatermarkAnchor
 import com.example.features.whatsnew.WhatsNewSheet
+import com.example.navigation.ClaudeSidebarMenuButton
 import com.example.ui.components.ClaudeCodeSparkMark
 import com.example.ui.components.ErrorBanner
 import com.example.ui.components.MarkdownContent
@@ -687,16 +688,11 @@ fun AiChatScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         if (onOpenSidebar != null) {
-                            IconButton(
+                            ClaudeSidebarMenuButton(
                                 onClick = onOpenSidebar,
-                                modifier = Modifier.testTag("open_sidebar_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Menu,
-                                    contentDescription = "Open sidebar",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
+                                isSurfaceHeader = true
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
                         } else {
                             IconButton(
                                 onClick = {

@@ -41,6 +41,7 @@ import com.example.core.UiLanguage
 import com.example.domain.ToolCatalog
 import com.example.domain.ToolCategory
 import com.example.domain.ToolItem
+import com.example.navigation.ClaudeSidebarMenuButton
 import com.example.ui.components.ChipSelectorRow
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SectionHeader
@@ -100,25 +101,7 @@ fun AiToolsHubScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (onOpenSidebar != null) {
-                        Surface(
-                            onClick = onOpenSidebar,
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            shadowElevation = 0.dp,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("open_sidebar_button")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Menu,
-                                    contentDescription = "Open sidebar",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        }
+                        ClaudeSidebarMenuButton(onClick = onOpenSidebar)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

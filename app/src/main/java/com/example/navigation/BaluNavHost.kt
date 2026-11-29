@@ -1,6 +1,16 @@
 package com.example.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -10,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.History
@@ -29,12 +40,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -174,12 +188,42 @@ fun BaluAiToolsRoot(
     val showTopLevelNav = currentRoute in topLevelRoutes
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val drawerExpandSpring = remember {
+        spring<Float>(
+            dampingRatio = 0.80f,
+            stiffness = 340f
+        )
+    }
+    val drawerCollapseSpring = remember {
+        spring<Float>(
+            dampingRatio = 0.92f,
+            stiffness = 460f
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    suspend fun expandSidebarWithSpring() {
+        drawerState.animateTo(DrawerValue.Open, drawerExpandSpring)
+    }
+
+    @Suppress("DEPRECATION")
+    suspend fun collapseSidebarWithSpring() {
+        drawerState.animateTo(DrawerValue.Closed, drawerCollapseSpring)
+    }
 
     BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
+        scope.launch { collapseSidebarWithSpring() }
+    }
+
+    // Ensure modal drawer closes cleanly with spring collapse whenever navigating into a nested sub-screen
+    LaunchedEffect(showTopLevelNav) {
+        if (!showTopLevelNav && drawerState.isOpen) {
+            collapseSidebarWithSpring()
+        }
     }
 
     fun navigateToTab(route: String) {
+        if (currentRoute == route) return
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -230,15 +274,49 @@ fun BaluAiToolsRoot(
             .background(MaterialTheme.colorScheme.background)
     ) {
         val usePermanentSidebar = maxWidth >= 840.dp
+        val density = LocalDensity.current
+        val sidebarWidthPx = with(density) { CLAUDE_SIDEBAR_WIDTH.toPx() }
+        val mainShiftPx = with(density) { 10.dp.toPx() }
+
+        val rawDrawerOpenFraction by remember(usePermanentSidebar, sidebarWidthPx) {
+            derivedStateOf {
+                if (usePermanentSidebar) {
+                    1f
+                } else {
+                    val offset = drawerState.currentOffset
+                    if (offset.isNaN() || sidebarWidthPx <= 0f) {
+                        if (drawerState.targetValue == DrawerValue.Open) 1f else 0f
+                    } else {
+                        ((offset + sidebarWidthPx) / sidebarWidthPx).coerceIn(0f, 1f)
+                    }
+                }
+            }
+        }
+        val drawerOpenFraction by animateFloatAsState(
+            targetValue = rawDrawerOpenFraction,
+            animationSpec = if (drawerState.targetValue == DrawerValue.Open) {
+                spring(
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            } else {
+                spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            },
+            label = "claude_sidebar_spring_progress"
+        )
+
         val closeSidebarIfModal: () -> Unit = {
             if (!usePermanentSidebar && drawerState.isOpen) {
-                scope.launch { drawerState.close() }
+                scope.launch { collapseSidebarWithSpring() }
             }
         }
         val openSidebarAction: (() -> Unit)? = if (usePermanentSidebar) {
             null
         } else {
-            { scope.launch { drawerState.open() } }
+            { scope.launch { expandSidebarWithSpring() } }
         }
 
         val sidebarContent: @Composable () -> Unit = {
@@ -251,6 +329,7 @@ fun BaluAiToolsRoot(
                 darkTheme = settings.darkTheme,
                 uiLanguage = settings.uiLanguage,
                 showCloseButton = !usePermanentSidebar,
+                drawerOpenFraction = drawerOpenFraction,
                 onClose = closeSidebarIfModal,
                 onNewChat = {
                     chatViewModel.startNewConversation()
@@ -262,7 +341,11 @@ fun BaluAiToolsRoot(
                     closeSidebarIfModal()
                 },
                 onOpenLocalModels = {
-                    navController.navigate(AppRoutes.LOCAL_MODELS)
+                    if (currentRoute != AppRoutes.LOCAL_MODELS) {
+                        navController.navigate(AppRoutes.LOCAL_MODELS) {
+                            launchSingleTop = true
+                        }
+                    }
                     closeSidebarIfModal()
                 },
                 onSelectConversation = { convId ->
@@ -282,7 +365,26 @@ fun BaluAiToolsRoot(
         }
 
         val mainContent: @Composable () -> Unit = {
+            val parallaxModifier = if (usePermanentSidebar) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val progress = drawerOpenFraction.coerceIn(0f, 1.06f)
+                        val scale = (1f - (0.018f * progress)).coerceIn(0.96f, 1f)
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = mainShiftPx * progress
+                        if (progress > 0.01f) {
+                            shape = RoundedCornerShape((16f * progress.coerceIn(0f, 1f)).dp)
+                            clip = true
+                        }
+                    }
+            }
+
             Scaffold(
+                modifier = parallaxModifier,
                 containerColor = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -290,8 +392,60 @@ fun BaluAiToolsRoot(
                 NavHost(
                     navController = navController,
                     startDestination = AppRoutes.TAB_HOME,
+                    enterTransition = {
+                        val toTopLevel = targetState.destination.route in topLevelRoutes
+                        val fromTopLevel = initialState.destination.route in topLevelRoutes
+                        if (toTopLevel && fromTopLevel) {
+                            fadeIn(
+                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                            ) + slideInVertically(
+                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                                initialOffsetY = { it / 48 }
+                            )
+                        } else {
+                            slideInHorizontally(
+                                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                                initialOffsetX = { it / 14 }
+                            ) + fadeIn(
+                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                            )
+                        }
+                    },
+                    exitTransition = {
+                        val toTopLevel = targetState.destination.route in topLevelRoutes
+                        val fromTopLevel = initialState.destination.route in topLevelRoutes
+                        if (toTopLevel && fromTopLevel) {
+                            fadeOut(
+                                animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
+                            )
+                        } else {
+                            slideOutHorizontally(
+                                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                                targetOffsetX = { -it / 24 }
+                            ) + fadeOut(
+                                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                            )
+                        }
+                    },
+                    popEnterTransition = {
+                        slideInHorizontally(
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                            initialOffsetX = { -it / 24 }
+                        ) + fadeIn(
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                        )
+                    },
+                    popExitTransition = {
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                            targetOffsetX = { it / 14 }
+                        ) + fadeOut(
+                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                        )
+                    },
                     modifier = Modifier
                         .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
                         .padding(innerPadding)
                         .consumeWindowInsets(innerPadding)
                 ) {
@@ -582,7 +736,9 @@ fun BaluAiToolsRoot(
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 gesturesEnabled = showTopLevelNav,
-                scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.36f),
+                scrimColor = MaterialTheme.colorScheme.scrim.copy(
+                    alpha = if (settings.darkTheme) 0.56f else 0.22f
+                ),
                 drawerContent = sidebarContent,
                 content = mainContent
             )

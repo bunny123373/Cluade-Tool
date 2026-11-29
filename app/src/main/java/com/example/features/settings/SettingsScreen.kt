@@ -92,6 +92,7 @@ import com.example.domain.ImageProviderConfig
 import com.example.network.ImageGenerationService
 import com.example.network.ImageModelResolver
 import com.example.network.XKiroAiService
+import com.example.navigation.ClaudeSidebarMenuButton
 import com.example.ui.components.ChipSelectorRow
 import com.example.ui.components.ErrorBanner
 import com.example.ui.components.PremiumToolIconBadge
@@ -193,25 +194,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (onOpenSidebar != null) {
-                    Surface(
-                        onClick = onOpenSidebar,
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        shadowElevation = 0.dp,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("open_sidebar_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Menu,
-                                contentDescription = "Open sidebar",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                    }
+                    ClaudeSidebarMenuButton(onClick = onOpenSidebar)
                 }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),

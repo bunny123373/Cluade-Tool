@@ -83,6 +83,7 @@ import com.example.domain.ChatEngineMode
 import com.example.domain.ToolCatalog
 import com.example.domain.ToolCategory
 import com.example.domain.ToolItem
+import com.example.navigation.ClaudeSidebarMenuButton
 import com.example.ui.components.ClaudeCodeSparkMark
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.PremiumToolIconBadge
@@ -191,25 +192,7 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f)
                 ) {
                     if (onOpenSidebar != null) {
-                        Surface(
-                            onClick = onOpenSidebar,
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            shadowElevation = 0.dp,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("open_sidebar_button")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Menu,
-                                    contentDescription = "Open sidebar",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        }
+                        ClaudeSidebarMenuButton(onClick = onOpenSidebar)
                         Spacer(modifier = Modifier.width(10.dp))
                     }
                     SaasBrandMonogram(size = 38.dp, cornerRadius = 10.dp)

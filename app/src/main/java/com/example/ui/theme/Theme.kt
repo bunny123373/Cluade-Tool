@@ -83,7 +83,7 @@ val AppShapes = Shapes(
 
 @Composable
 fun BaluAiToolsTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColors else LightColors

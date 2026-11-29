@@ -31,8 +31,8 @@ class MainActivity : ComponentActivity() {
         // Ensure FLAG_SECURE is never stuck on during startup (only enabled when opted-in)
         window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         appContainer = AppContainer(applicationContext)
 

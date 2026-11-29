@@ -56,6 +56,7 @@ import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -139,6 +140,7 @@ fun AiChatScreen(
     viewModel: AiChatViewModel,
     onOpenSettings: () -> Unit,
     onNavigateBack: (() -> Unit)? = null,
+    onOpenSidebar: (() -> Unit)? = null,
     vaultRepository: VaultRepository? = null,
     generatedImageRepository: GeneratedImageRepository? = null,
     backupEngine: LocalBackupEngine? = null,
@@ -684,18 +686,31 @@ fun AiChatScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        IconButton(
-                            onClick = {
-                                if (onNavigateBack != null) onNavigateBack()
-                                else showConversationsSheet = true
-                            },
-                            modifier = Modifier.testTag("chat_conversations_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
+                        if (onOpenSidebar != null) {
+                            IconButton(
+                                onClick = onOpenSidebar,
+                                modifier = Modifier.testTag("open_sidebar_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Menu,
+                                    contentDescription = "Open sidebar",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = {
+                                    if (onNavigateBack != null) onNavigateBack()
+                                    else showConversationsSheet = true
+                                },
+                                modifier = Modifier.testTag("chat_conversations_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Row(

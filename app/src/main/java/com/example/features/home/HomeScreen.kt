@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -115,6 +116,7 @@ fun HomeScreen(
     onOpenLocalModels: () -> Unit = {},
     onOpenWhatsNew: () -> Unit = {},
     onToggleLanguage: () -> Unit,
+    onOpenSidebar: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val copy = LocalAppCopy.current
@@ -188,8 +190,30 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    SaasBrandMonogram(size = 40.dp, cornerRadius = 10.dp)
-                    Spacer(modifier = Modifier.width(12.dp))
+                    if (onOpenSidebar != null) {
+                        Surface(
+                            onClick = onOpenSidebar,
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("open_sidebar_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Menu,
+                                    contentDescription = "Open sidebar",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
+                    SaasBrandMonogram(size = 38.dp, cornerRadius = 10.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

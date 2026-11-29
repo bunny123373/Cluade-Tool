@@ -42,7 +42,7 @@ enum class LocalBackendPreference(val label: String) {
 }
 
 data class AppSettings(
-    val darkTheme: Boolean = true,
+    val darkTheme: Boolean = false,
     val uiLanguage: UiLanguage = UiLanguage.ENGLISH,
     val defaultOutputLanguage: OutputLanguage = OutputLanguage.AUTO,
     val privacyScreenShield: Boolean = false,

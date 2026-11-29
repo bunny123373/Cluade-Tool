@@ -1,16 +1,13 @@
 package com.example.navigation
 
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.material.icons.Icons
@@ -24,15 +21,12 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material3.Icon
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.PermanentNavigationDrawer
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,11 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -60,6 +49,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.core.AppContainer
 import com.example.core.LocalAppCopy
+import com.example.core.UiLanguage
 import com.example.domain.AppSettings
 import com.example.domain.ToolCatalog
 import com.example.domain.ToolItem
@@ -86,6 +76,7 @@ import com.example.features.tools.AiToolsHubScreen
 import com.example.features.tools.TextAiToolScreen
 import com.example.features.vault.PrivateVaultScreen
 import com.example.features.whatsnew.WhatsNewSheet
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 object AppRoutes {
@@ -112,15 +103,6 @@ object AppRoutes {
     const val LOCAL_VAULT = "local_vault/{tab}"
     const val LOCAL_MODELS = "local_models"
 }
-
-private data class NavTabItem(
-    val route: String,
-    val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val testTag: String,
-    @DrawableRes val customIconRes: Int? = null
-)
 
 @Composable
 fun BaluAiToolsRoot(
@@ -155,24 +137,25 @@ fun BaluAiToolsRoot(
         initialValue = emptyList()
     )
     val installedLocalModels by container.localModelManager.installedModels.collectAsStateWithLifecycle()
+    val chatConversations by chatViewModel.conversations.collectAsStateWithLifecycle()
+    val chatUiState by chatViewModel.uiState.collectAsStateWithLifecycle()
     val pinnedToolIds = remember(pinnedToolEntities) {
         pinnedToolEntities.map { it.toolId }.toSet()
     }
 
     var showWhatsNewSheet by remember { mutableStateOf(false) }
-    var autoWhatsNewTriggered by remember { mutableStateOf(false) }
 
-    LaunchedEffect(settings.lastSeenVersionCode) {
-        if (!autoWhatsNewTriggered && settings.lastSeenVersionCode < BuildConfig.VERSION_CODE) {
-            autoWhatsNewTriggered = true
+    LaunchedEffect(Unit) {
+        val persistedSettings = container.settingsRepository.settings.first()
+        if (persistedSettings.lastSeenVersionCode < BuildConfig.VERSION_CODE) {
+            container.settingsRepository.setLastSeenVersionCode(BuildConfig.VERSION_CODE)
             showWhatsNewSheet = true
         }
     }
 
-    val navTabs = listOf(
-        NavTabItem(AppRoutes.TAB_HOME, copy.navHome, Icons.Rounded.Home, Icons.Outlined.Home, "nav_home"),
-        NavTabItem(AppRoutes.TAB_TOOLS, copy.navTools, Icons.Rounded.Explore, Icons.Outlined.Explore, "nav_tools"),
-        NavTabItem(
+    val sidebarNavItems = listOf(
+        SidebarNavItem(AppRoutes.TAB_HOME, copy.navHome, Icons.Rounded.Home, Icons.Outlined.Home, "nav_home"),
+        SidebarNavItem(
             route = AppRoutes.TAB_CHAT,
             label = copy.navChat,
             selectedIcon = Icons.Rounded.Sms,
@@ -180,14 +163,21 @@ fun BaluAiToolsRoot(
             testTag = "nav_chat",
             customIconRes = R.drawable.ic_nav_ai_chat
         ),
-        NavTabItem(AppRoutes.TAB_HISTORY, copy.navHistory, Icons.Rounded.History, Icons.Outlined.History, "nav_history"),
-        NavTabItem(AppRoutes.TAB_SETTINGS, copy.navSettings, Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
+        SidebarNavItem(AppRoutes.TAB_TOOLS, copy.navTools, Icons.Rounded.Explore, Icons.Outlined.Explore, "nav_tools"),
+        SidebarNavItem(AppRoutes.TAB_HISTORY, copy.navHistory, Icons.Rounded.History, Icons.Outlined.History, "nav_history"),
+        SidebarNavItem(AppRoutes.TAB_SETTINGS, copy.navSettings, Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
     )
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: AppRoutes.TAB_HOME
-    val topLevelRoutes = remember { navTabs.map { it.route }.toSet() }
+    val topLevelRoutes = remember { sidebarNavItems.map { it.route }.toSet() }
     val showTopLevelNav = currentRoute in topLevelRoutes
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
 
     fun navigateToTab(route: String) {
         navController.navigate(route) {
@@ -225,111 +215,77 @@ fun BaluAiToolsRoot(
         }
     }
 
+    fun toggleLanguage() {
+        val next = if (settings.uiLanguage == UiLanguage.ENGLISH) {
+            UiLanguage.TELUGU
+        } else {
+            UiLanguage.ENGLISH
+        }
+        scope.launch { container.settingsRepository.setUiLanguage(next) }
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        val useNavigationRail = maxWidth >= 600.dp
-
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
-            if (useNavigationRail && showTopLevelNav) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
-                    navTabs.forEach { tab ->
-                        val selected = currentRoute == tab.route
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { navigateToTab(tab.route) },
-                            icon = {
-                                if (tab.customIconRes != null) {
-                                    Image(
-                                        painter = painterResource(id = tab.customIconRes),
-                                        contentDescription = tab.label,
-                                        contentScale = ContentScale.Fit,
-                                        alpha = if (selected) 1f else 0.72f,
-                                        modifier = Modifier.size(width = 28.dp, height = 20.dp)
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
-                                }
-                            },
-                            label = {
-                                Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            modifier = Modifier.testTag(tab.testTag)
-                        )
-                    }
-                }
+        val usePermanentSidebar = maxWidth >= 840.dp
+        val closeSidebarIfModal: () -> Unit = {
+            if (!usePermanentSidebar && drawerState.isOpen) {
+                scope.launch { drawerState.close() }
             }
+        }
+        val openSidebarAction: (() -> Unit)? = if (usePermanentSidebar) {
+            null
+        } else {
+            { scope.launch { drawerState.open() } }
+        }
 
+        val sidebarContent: @Composable () -> Unit = {
+            ClaudeCodeSidebarContent(
+                currentRoute = currentRoute,
+                navItems = sidebarNavItems,
+                recentConversations = chatConversations,
+                activeConversationId = chatUiState.activeConversationId,
+                localModelCount = installedLocalModels.size,
+                darkTheme = settings.darkTheme,
+                uiLanguage = settings.uiLanguage,
+                showCloseButton = !usePermanentSidebar,
+                onClose = closeSidebarIfModal,
+                onNewChat = {
+                    chatViewModel.startNewConversation()
+                    navigateToTab(AppRoutes.TAB_CHAT)
+                    closeSidebarIfModal()
+                },
+                onSelectNavRoute = { route ->
+                    navigateToTab(route)
+                    closeSidebarIfModal()
+                },
+                onOpenLocalModels = {
+                    navController.navigate(AppRoutes.LOCAL_MODELS)
+                    closeSidebarIfModal()
+                },
+                onSelectConversation = { convId ->
+                    chatViewModel.selectConversation(convId)
+                    navigateToTab(AppRoutes.TAB_CHAT)
+                    closeSidebarIfModal()
+                },
+                onToggleTheme = {
+                    scope.launch { container.settingsRepository.setDarkTheme(!settings.darkTheme) }
+                },
+                onToggleLanguage = ::toggleLanguage,
+                onOpenWhatsNew = {
+                    showWhatsNewSheet = true
+                    closeSidebarIfModal()
+                }
+            )
+        }
+
+        val mainContent: @Composable () -> Unit = {
             Scaffold(
-                modifier = Modifier.weight(1f),
                 containerColor = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
-                contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
-                bottomBar = {
-                    if (!useNavigationRail && showTopLevelNav) {
-                        androidx.compose.foundation.layout.Column {
-                            androidx.compose.material3.HorizontalDivider(
-                                thickness = 1.dp,
-                                color = MaterialTheme.colorScheme.outline
-                            )
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                tonalElevation = 0.dp
-                            ) {
-                                navTabs.forEach { tab ->
-                                    val selected = currentRoute == tab.route
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = { navigateToTab(tab.route) },
-                                        icon = {
-                                            if (tab.customIconRes != null) {
-                                                Image(
-                                                    painter = painterResource(id = tab.customIconRes),
-                                                    contentDescription = tab.label,
-                                                    contentScale = ContentScale.Fit,
-                                                    alpha = if (selected) 1f else 0.72f,
-                                                    modifier = Modifier.size(width = 28.dp, height = 20.dp)
-                                                )
-                                            } else {
-                                                Icon(
-                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                    contentDescription = tab.label
-                                                )
-                                            }
-                                        },
-                                        label = {
-                                            Text(
-                                                text = tab.label,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                        ),
-                                        modifier = Modifier.testTag(tab.testTag)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
             ) { innerPadding ->
                 NavHost(
                     navController = navController,
@@ -356,14 +312,8 @@ fun BaluAiToolsRoot(
                             localModelCount = installedLocalModels.size,
                             onOpenLocalModels = { navController.navigate(AppRoutes.LOCAL_MODELS) },
                             onOpenWhatsNew = { showWhatsNewSheet = true },
-                            onToggleLanguage = {
-                                val next = if (settings.uiLanguage == com.example.core.UiLanguage.ENGLISH) {
-                                    com.example.core.UiLanguage.TELUGU
-                                } else {
-                                    com.example.core.UiLanguage.ENGLISH
-                                }
-                                scope.launch { container.settingsRepository.setUiLanguage(next) }
-                            }
+                            onToggleLanguage = ::toggleLanguage,
+                            onOpenSidebar = openSidebarAction
                         )
                     }
 
@@ -372,7 +322,8 @@ fun BaluAiToolsRoot(
                             language = settings.uiLanguage,
                             onOpenTool = ::openTool,
                             pinnedToolIds = pinnedToolIds,
-                            onTogglePin = ::togglePinnedTool
+                            onTogglePin = ::togglePinnedTool,
+                            onOpenSidebar = openSidebarAction
                         )
                     }
 
@@ -381,6 +332,7 @@ fun BaluAiToolsRoot(
                             viewModel = chatViewModel,
                             onOpenSettings = { navigateToTab(AppRoutes.TAB_SETTINGS) },
                             onNavigateBack = { navigateToTab(AppRoutes.TAB_HOME) },
+                            onOpenSidebar = openSidebarAction,
                             vaultRepository = container.vaultRepository,
                             generatedImageRepository = container.generatedImageRepository,
                             backupEngine = container.localBackupEngine,
@@ -398,7 +350,8 @@ fun BaluAiToolsRoot(
                             onOpenConversation = { convId ->
                                 chatViewModel.selectConversation(convId)
                                 navigateToTab(AppRoutes.TAB_CHAT)
-                            }
+                            },
+                            onOpenSidebar = openSidebarAction
                         )
                     }
 
@@ -411,7 +364,8 @@ fun BaluAiToolsRoot(
                             historyRepository = container.historyRepository,
                             onOpenBackup = { navController.navigate(AppRoutes.LOCAL_BACKUP) },
                             onOpenLocalModels = { navController.navigate(AppRoutes.LOCAL_MODELS) },
-                            onOpenWhatsNew = { showWhatsNewSheet = true }
+                            onOpenWhatsNew = { showWhatsNewSheet = true },
+                            onOpenSidebar = openSidebarAction
                         )
                     }
 
@@ -617,6 +571,21 @@ fun BaluAiToolsRoot(
                     }
                 }
             }
+        }
+
+        if (usePermanentSidebar) {
+            PermanentNavigationDrawer(
+                drawerContent = sidebarContent,
+                content = mainContent
+            )
+        } else {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                gesturesEnabled = showTopLevelNav,
+                scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.36f),
+                drawerContent = sidebarContent,
+                content = mainContent
+            )
         }
     }
 

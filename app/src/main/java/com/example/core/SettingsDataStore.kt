@@ -74,7 +74,7 @@ class SettingsDataStore(
         val hfTokenPresent = secretStore.getSecret(AndroidKeystoreSecretStore.KEY_HF_TOKEN).isNotBlank()
 
         AppSettings(
-            darkTheme = prefs[KEY_DARK_THEME] ?: true,
+            darkTheme = prefs[KEY_DARK_THEME] ?: false,
             uiLanguage = uiLang,
             defaultOutputLanguage = outputLang,
             privacyScreenShield = prefs[KEY_PRIVACY_SCREEN_SHIELD] ?: false,
@@ -253,7 +253,7 @@ class SettingsDataStore(
         const val DEFAULT_IMAGE_MODEL_ID = "sensenova/sensenova-u1.5-lite"
         private const val PLACEHOLDER_XKIRO_KEY = "MY_XKIRO_API_KEY"
 
-        private val KEY_DARK_THEME = booleanPreferencesKey("claude_dark_theme_v2")
+        private val KEY_DARK_THEME = booleanPreferencesKey("claude_dark_theme_v3")
         private val KEY_UI_LANGUAGE = stringPreferencesKey("ui_language")
         private val KEY_OUTPUT_LANGUAGE = stringPreferencesKey("output_language")
         private val KEY_PRIVACY_SCREEN_SHIELD = booleanPreferencesKey("privacy_screen_shield_v2")

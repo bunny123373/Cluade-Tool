@@ -159,10 +159,10 @@ fun ClaudeCodeChatBar(
             .background(MaterialTheme.colorScheme.background)
             .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 6.dp)
     ) {
-        // Unified Claude Code Composer Card (warm charcoal surface + clean crisp border)
+        // Unified Claude Code Composer Card (crisp white on parchment in Light Mode, warm charcoal in Dark Mode)
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(if (isFocused || slashActive) 1.25.dp else 1.dp, borderColor),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
